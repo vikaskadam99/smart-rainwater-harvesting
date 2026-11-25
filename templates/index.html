@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Rainwater Harvesting & Demand Management System</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <header class="app-header">
+        <div class="header-container">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fas fa-cloud-showers-water"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>AquaHarvest <span>AI</span></h1>
+                    <p>Smart Rainwater Harvesting & Water Demand Predictive System</p>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge badge-ml"><i class="fas fa-brain"></i> ML: RandomForestRegressor</span>
+                <span class="badge badge-norm"><i class="fas fa-book"></i> BIS 15797 / IS 1172 Compliant</span>
+                <button id="btnPrintReport" class="btn btn-outline-light btn-sm" onclick="window.print()">
+                    <i class="fas fa-print"></i> Print Report
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-content">
+        <!-- Preset Scenario Selector Bar -->
+        <section class="presets-section">
+            <div class="section-title-sm">
+                <i class="fas fa-bolt"></i> <strong>Quick Presets:</strong> Load pre-configured scenario templates
+            </div>
+            <div class="presets-grid" id="presetsContainer">
+                <!-- Injected via JavaScript -->
+            </div>
+        </section>
+
+        <!-- Main Grid Layout -->
+        <div class="dashboard-grid">
+            <!-- Left Sidebar: Controls & Inputs -->
+            <aside class="control-panel card">
+                <div class="card-header">
+                    <h2><i class="fas fa-sliders"></i> System Parameters</h2>
+                    <span class="header-tip">Input catchment & consumption</span>
+                </div>
+                <form id="simulationForm" class="sim-form">
+                    <!-- Location Selector -->
+                    <div class="form-group">
+                        <label for="locationSelect">
+                            <i class="fas fa-map-marker-alt text-primary"></i> Target Region / District:
+                        </label>
+                        <select id="locationSelect" class="form-control" required>
+                            <option value="" disabled selected>Loading locations...</option>
+                        </select>
+                        <div class="field-hint" id="locationHint">Historical IMD data 2013-2024</div>
+                    </div>
+
+                    <!-- Rooftop Catchment Area -->
+                    <div class="form-group">
+                        <div class="label-with-value">
+                            <label for="roofAreaInput">
+                                <i class="fas fa-vector-square text-info"></i> Rooftop Catchment Area ($A$):
+                            </label>
+                            <span class="val-display" id="roofAreaDisplay">120 m²</span>
+                        </div>
+                        <div class="range-with-number">
+                            <input type="range" id="roofAreaRange" min="20" max="3000" step="10" value="120" class="form-range">
+                            <input type="number" id="roofAreaInput" min="10" max="50000" step="5" value="120" class="form-control form-control-sm number-input" required>
+                        </div>
+                        <div class="field-hint">Effective horizontal catchment area in square metres</div>
+                    </div>
+
+                    <!-- Roof Material & Runoff Coefficient -->
+                    <div class="form-group">
+                        <label for="roofMaterialSelect">
+                            <i class="fas fa-layer-group text-warning"></i> Roof Catchment Material:
+                        </label>
+                        <select id="roofMaterialSelect" class="form-control" required>
+                            <option value="Concrete / RCC Slab" selected>Concrete / RCC Slab (C = 0.85)</option>
+                            <option value="Galvanized Metal Sheet">Galvanized Metal Sheet (C = 0.90)</option>
+                            <option value="Clay / Concrete Tiles">Clay / Concrete Tiles (C = 0.75)</option>
+                            <option value="Brick Paved / Terracotta">Brick Paved / Terracotta (C = 0.60)</option>
+                        </select>
+                        <div class="field-hint d-flex justify-between">
+                            <span>Runoff Coefficient ($C$): <strong id="runoffValDisplay">0.85</strong></span>
+                            <span class="formula-tag">Harvest = $R \times A \times C$</span>
+                        </div>
+                    </div>
+
+                    <!-- Number of Users -->
+                    <div class="form-group">
+                        <div class="label-with-value">
+                            <label for="numUsersInput">
+                                <i class="fas fa-users text-success"></i> Resident Users / Inhabitants ($N$):
+                            </label>
+                            <span class="val-display" id="numUsersDisplay">4 Persons</span>
+                        </div>
+                        <div class="range-with-number">
+                            <input type="range" id="numUsersRange" min="1" max="300" step="1" value="4" class="form-range">
+                            <input type="number" id="numUsersInput" min="1" max="10000" step="1" value="4" class="form-control form-control-sm number-input" required>
+                        </div>
+                    </div>
+
+                    <!-- Daily Requirement Per Person -->
+                    <div class="form-group">
+                        <div class="label-with-value">
+                            <label for="dailyReqInput">
+                                <i class="fas fa-faucet-drip text-primary"></i> Daily Water Demand per Person ($D$):
+                            </label>
+                            <span class="val-display" id="dailyReqDisplay">135 L/day</span>
+                        </div>
+                        <div class="range-with-number">
+                            <input type="range" id="dailyReqRange" min="20" max="250" step="5" value="135" class="form-range">
+                            <input type="number" id="dailyReqInput" min="10" max="1000" step="5" value="135" class="form-control form-control-sm number-input" required>
+                        </div>
+                        <div class="field-hint">BIS standard (IS 1172): 135 L/person/day for urban households</div>
+                    </div>
+
+                    <!-- Storage Tank Capacity -->
+                    <div class="form-group">
+                        <div class="label-with-value">
+                            <label for="tankCapInput">
+                                <i class="fas fa-database text-purple"></i> Existing Storage Tank Capacity:
+                            </label>
+                            <span class="val-display" id="tankCapDisplay">5,000 Litres</span>
+                        </div>
+                        <div class="range-with-number">
+                            <input type="range" id="tankCapRange" min="500" max="100000" step="500" value="5000" class="form-range">
+                            <input type="number" id="tankCapInput" min="0" max="1000000" step="250" value="5000" class="form-control form-control-sm number-input" required>
+                        </div>
+                        <div class="field-hint">Dedicated rainwater storage sump or overhead tank capacity</div>
+                    </div>
+
+                    <!-- Scenario Name (Optional) -->
+                    <div class="form-group">
+                        <label for="scenarioNameInput">
+                            <i class="fas fa-tag text-muted"></i> Scenario Name (Optional):
+                        </label>
+                        <input type="text" id="scenarioNameInput" class="form-control" placeholder="e.g. Monsoon Expansion Plan">
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="form-actions">
+                        <button type="submit" id="btnSimulate" class="btn btn-primary btn-block">
+                            <i class="fas fa-calculator"></i> Run Predictive Simulation
+                        </button>
+                    </div>
+                </form>
+
+                <!-- ML Model Intelligence Card -->
+                <div class="ml-meta-card mt-3" id="mlMetaCard">
+                    <div class="meta-card-title">
+                        <i class="fas fa-microchip"></i> ML Climatological Model
+                    </div>
+                    <div class="meta-stats-grid">
+                        <div class="meta-stat">
+                            <span class="m-label">Predictive Algorithm</span>
+                            <span class="m-val" id="mlModelName">RandomForest</span>
+                        </div>
+                        <div class="meta-stat">
+                            <span class="m-label">Validation $R^2$ Score</span>
+                            <span class="m-val text-success" id="mlR2Score">--</span>
+                        </div>
+                        <div class="meta-stat">
+                            <span class="m-label">Forecast Horizon</span>
+                            <span class="m-val">12 Months (Recursive)</span>
+                        </div>
+                        <div class="meta-stat">
+                            <span class="m-label">Mean Absolute Error</span>
+                            <span class="m-val" id="mlMae">-- mm</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right Area: Dashboard Visuals & Results -->
+            <section class="results-panel">
+                <!-- Status & Progress Indicator -->
+                <div id="loadingOverlay" class="loading-overlay d-none">
+                    <div class="spinner"></div>
+                    <p>Training Random Forest model & computing water balance equations...</p>
+                </div>
+
+                <!-- KPI Metric Summary Cards -->
+                <div class="kpi-grid">
+                    <!-- Total Harvest Card -->
+                    <div class="kpi-card kpi-harvest">
+                        <div class="kpi-icon"><i class="fas fa-cloud-rain"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Predicted Annual Harvest</span>
+                            <h3 class="kpi-value" id="kpiHarvest">-- L</h3>
+                            <span class="kpi-subtext" id="kpiHarvestSub">Rainfall: -- mm</span>
+                        </div>
+                    </div>
+
+                    <!-- Total Demand Card -->
+                    <div class="kpi-card kpi-demand">
+                        <div class="kpi-icon"><i class="fas fa-tint"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Total Annual Demand</span>
+                            <h3 class="kpi-value" id="kpiDemand">-- L</h3>
+                            <span class="kpi-subtext" id="kpiDemandSub">Based on BIS consumption</span>
+                        </div>
+                    </div>
+
+                    <!-- Water Demand Met Card -->
+                    <div class="kpi-card kpi-security">
+                        <div class="kpi-icon"><i class="fas fa-shield-halved"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Rainwater Security Met</span>
+                            <h3 class="kpi-value" id="kpiSecurity">-- %</h3>
+                            <span class="kpi-subtext" id="kpiSecuritySub">Water demand coverage</span>
+                        </div>
+                    </div>
+
+                    <!-- Optimal Tank Size Card -->
+                    <div class="kpi-card kpi-optimal">
+                        <div class="kpi-icon"><i class="fas fa-cubes-stacked"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Optimal Recommended Tank</span>
+                            <h3 class="kpi-value" id="kpiOptimalTank">-- L</h3>
+                            <span class="kpi-subtext" id="kpiOptimalSub">Mass curve optimization</span>
+                        </div>
+                    </div>
+
+                    <!-- Net Balance / Overflow Card -->
+                    <div class="kpi-card kpi-overflow">
+                        <div class="kpi-icon"><i class="fas fa-arrows-split-up-and-left"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Spill Overflow / Deficit</span>
+                            <h3 class="kpi-value" id="kpiBalance">-- L</h3>
+                            <span class="kpi-subtext" id="kpiBalanceSub">Overflow: -- L | Deficit: -- L</span>
+                        </div>
+                    </div>
+
+                    <!-- Financial Savings Card -->
+                    <div class="kpi-card kpi-savings">
+                        <div class="kpi-icon"><i class="fas fa-indian-rupee-sign"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Estimated Annual Savings</span>
+                            <h3 class="kpi-value" id="kpiSavings">₹ --</h3>
+                            <span class="kpi-subtext">Commercial tanker replacement</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive Visualizations Section -->
+                <div class="card charts-container-card">
+                    <div class="charts-header">
+                        <div class="tabs-nav">
+                            <button class="tab-btn active" data-chart="chartSupplyDemand">
+                                <i class="fas fa-chart-column"></i> Monthly Supply vs. Demand
+                            </button>
+                            <button class="tab-btn" data-chart="chartStorageDynamics">
+                                <i class="fas fa-chart-area"></i> Tank Storage & Overflow Ledger
+                            </button>
+                            <button class="tab-btn" data-chart="chartRainfallForecast">
+                                <i class="fas fa-chart-line"></i> ML Rainfall Forecast (12-Mo vs History)
+                            </button>
+                        </div>
+                        <div class="chart-actions">
+                            <span class="chart-badge" id="chartActiveViewBadge">Grouped Volumetric Bar View</span>
+                        </div>
+                    </div>
+
+                    <div class="charts-body">
+                        <!-- Chart 1: Supply vs Demand -->
+                        <div class="chart-pane active" id="paneSupplyDemand">
+                            <canvas id="chartSupplyDemandCanvas"></canvas>
+                        </div>
+
+                        <!-- Chart 2: Tank Storage Dynamics -->
+                        <div class="chart-pane" id="paneStorageDynamics">
+                            <canvas id="chartStorageDynamicsCanvas"></canvas>
+                        </div>
+
+                        <!-- Chart 3: Rainfall Forecast & Historical -->
+                        <div class="chart-pane" id="paneRainfallForecast">
+                            <canvas id="chartRainfallForecastCanvas"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Actionable Engineering & Conservation Recommendations -->
+                <div class="card recs-card">
+                    <div class="card-header">
+                        <h2><i class="fas fa-lightbulb text-warning"></i> Intelligent Engineering & Conservation Advisory</h2>
+                        <span class="header-tip">Rule-based recommendations based on simulation outcome</span>
+                    </div>
+                    <div class="recs-grid" id="recommendationsContainer">
+                        <!-- Populated dynamically via JS -->
+                    </div>
+                </div>
+
+                <!-- Detailed 12-Month Water Balance Ledger Table -->
+                <div class="card ledger-card">
+                    <div class="card-header d-flex justify-between align-center">
+                        <h2><i class="fas fa-table-list text-primary"></i> 12-Month Water Balance Ledger</h2>
+                        <div class="ledger-actions">
+                            <button id="btnExportCSV" class="btn btn-sm btn-outline-primary" disabled>
+                                <i class="fas fa-file-csv"></i> Export CSV
+                            </button>
+                            <button id="btnToggleTable" class="btn btn-sm btn-secondary">
+                                <i class="fas fa-chevron-down"></i> <span id="toggleText">Collapse Table</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-responsive" id="tableContainer">
+                        <table class="data-table" id="monthlyLedgerTable">
+                            <thead>
+                                <tr>
+                                    <th>Month</th>
+                                    <th>Days</th>
+                                    <th>Rainfall (mm)</th>
+                                    <th>Harvested (L)</th>
+                                    <th>Demand (L)</th>
+                                    <th>Supplied (L)</th>
+                                    <th>Deficit (L)</th>
+                                    <th>Overflow (L)</th>
+                                    <th>Ending Tank (L)</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthlyTableBody">
+                                <tr>
+                                    <td colspan="10" class="text-center text-muted py-4">
+                                        Run a simulation to generate the 12-month water balance ledger.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Simulation History & Comparison Table -->
+                <div class="card history-card">
+                    <div class="card-header d-flex justify-between align-center">
+                        <h2><i class="fas fa-history text-secondary"></i> Simulation History & Scenario Comparison</h2>
+                        <span class="badge badge-secondary" id="historyCountBadge">0 Saved Runs</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="historyTable">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Timestamp</th>
+                                    <th>Scenario / Location</th>
+                                    <th>Roof Area</th>
+                                    <th>Tank Cap.</th>
+                                    <th>Harvested</th>
+                                    <th>Demand</th>
+                                    <th>Security %</th>
+                                    <th>Optimal Tank</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historyTableBody">
+                                <tr>
+                                    <td colspan="10" class="text-center text-muted py-4">
+                                        No saved simulations yet. Run your first simulation above!
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+        <div class="footer-container">
+            <p><strong>AquaHarvest AI</strong> &bull; Smart Rainwater Harvesting & Demand Management System</p>
+            <p class="footer-sub">Designed for Civil & Computer Science Engineering Mini-Projects &bull; Implemented with Python 3, Flask, Scikit-learn & Chart.js</p>
+        </div>
+    </footer>
+
+    <!-- Custom JavaScript -->
+    <script src="/static/dashboard.js"></script>
+</body>
+</html>
