@@ -78,6 +78,18 @@ $$S_m = 0$$
 ### 2.4 Water Security / Reliability Index
 $$\text{Water Security (\%)} = \frac{\sum_{m=1}^{12} \text{Supplied}_m}{\sum_{m=1}^{12} \text{Demand}_m} \times 100\%$$
 
+### 2.5 Days of Autonomy
+$$\text{Days of Autonomy} = \frac{\text{Peak Stored Tank Water (L)}}{\text{Daily Total Demand (L/day)}} = \frac{\max_{m} S_m}{N \times D}$$
+Quantifies how many consecutive days the facility or household can be sustained without rainfall using its peak stored rainwater.
+
+### 2.6 Financial Cost Savings Estimator
+$$\text{Usable Harvest (L)} = \text{Total Harvest} - \text{Total Overflow}$$
+$$\text{Annual Cost Savings (\text{₹})} = \text{Usable Harvest (L)} \times \left(\frac{\text{Tanker Cost per 1,000 L}}{1000}\right)$$
+Evaluates direct monetary savings compared against purchasing commercial private water tankers (default ₹150 / 1,000 Litres).
+
+### 2.7 Real-Time Interactive Tank Size Slider
+Users can drag the live Tank Capacity slider on the dashboard to immediately observe the direct trade-off between tank size, reduced monsoon overflow spill, and eliminated dry-season deficits across all 3 Chart.js visualizations in real-time.
+
 ---
 
 ## 3. Directory Structure

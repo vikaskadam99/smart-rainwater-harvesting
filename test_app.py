@@ -62,6 +62,7 @@ class TestRainwaterApp(unittest.TestCase):
             "num_users": 4,
             "daily_requirement": 135.0,
             "tank_capacity": 8000.0,
+            "tanker_cost_per_1000l": 150.0,
             "scenario_name": "Test Simulation Case"
         }
         res = self.client.post(
@@ -80,6 +81,15 @@ class TestRainwaterApp(unittest.TestCase):
         self.assertGreater(kpi["total_annual_demand_L"], 100000.0)
         self.assertGreater(kpi["optimal_tank_capacity_L"], 1000.0)
         self.assertGreater(kpi["estimated_annual_savings_inr"], 0.0)
+
+        # Feature 1 & 2 validation: Days of Autonomy & Tanker Savings
+        self.assertIn("days_of_autonomy", kpi)
+        self.assertGreater(kpi["days_of_autonomy"], 0.0)
+        self.assertIn("peak_tank_storage_L", kpi)
+        self.assertIn("usable_harvest_L", kpi)
+        self.assertEqual(kpi["tanker_cost_per_1000l"], 150.0)
+        expected_savings = round(kpi["usable_harvest_L"] * (150.0 / 1000.0), 2)
+        self.assertAlmostEqual(kpi["estimated_annual_savings_inr"], expected_savings, places=1)
 
         # Monthly results check
         monthly = data["monthly_results"]
@@ -136,6 +146,8 @@ class TestRainwaterApp(unittest.TestCase):
         self.assertEqual(res_csv.mimetype, "text/csv")
         self.assertIn(b"SMART RAINWATER HARVESTING", res_csv.data)
         self.assertIn(b"Forecasted Rainfall (mm)", res_csv.data)
+        self.assertIn(b"Days of Autonomy", res_csv.data)
+        self.assertIn(b"Commercial Water Tanker Cost", res_csv.data)
 
         # 4. Delete simulation
         res_del = self.client.delete(f"/api/history/{sim_id}")

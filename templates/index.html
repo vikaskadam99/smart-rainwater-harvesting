@@ -131,19 +131,38 @@
                         <div class="field-hint">BIS standard (IS 1172): 135 L/person/day for urban households</div>
                     </div>
 
-                    <!-- Storage Tank Capacity -->
+                    <!-- Storage Tank Capacity with Live Slider -->
                     <div class="form-group">
                         <div class="label-with-value">
                             <label for="tankCapInput">
-                                <i class="fas fa-database text-purple"></i> Existing Storage Tank Capacity:
+                                <i class="fas fa-database text-purple"></i> Storage Tank Capacity:
                             </label>
+                            <span class="badge badge-live-slider" title="Drag to adjust live and view real-time changes"><i class="fas fa-bolt"></i> Live Slider</span>
                             <span class="val-display" id="tankCapDisplay">5,000 Litres</span>
                         </div>
                         <div class="range-with-number">
-                            <input type="range" id="tankCapRange" min="500" max="100000" step="500" value="5000" class="form-range">
+                            <input type="range" id="tankCapRange" min="500" max="100000" step="500" value="5000" class="form-range live-slider-input">
                             <input type="number" id="tankCapInput" min="0" max="1000000" step="250" value="5000" class="form-control form-control-sm number-input" required>
                         </div>
-                        <div class="field-hint">Dedicated rainwater storage sump or overhead tank capacity</div>
+                        <div class="field-hint d-flex justify-between">
+                            <span>Dedicated rainwater storage sump or overhead capacity</span>
+                            <span class="text-purple font-semibold"><i class="fas fa-sliders"></i> Real-time ledger response</span>
+                        </div>
+                    </div>
+
+                    <!-- Water Tanker Cost Input (Financial Estimator) -->
+                    <div class="form-group">
+                        <div class="label-with-value">
+                            <label for="tankerCostInput">
+                                <i class="fas fa-truck-droplet text-warning"></i> Water Tanker Cost (₹ / 1,000 L):
+                            </label>
+                            <span class="val-display" id="tankerCostDisplay">₹ 150 / 1,000 L</span>
+                        </div>
+                        <div class="range-with-number">
+                            <input type="range" id="tankerCostRange" min="40" max="500" step="10" value="150" class="form-range">
+                            <input type="number" id="tankerCostInput" min="10" max="2500" step="10" value="150" class="form-control form-control-sm number-input" required>
+                        </div>
+                        <div class="field-hint">Commercial replacement rate (default ₹150 per 1,000 Litres)</div>
                     </div>
 
                     <!-- Scenario Name (Optional) -->
@@ -218,6 +237,16 @@
                         </div>
                     </div>
 
+                    <!-- Days of Autonomy Card (NEW) -->
+                    <div class="kpi-card kpi-autonomy">
+                        <div class="kpi-icon"><i class="fas fa-hourglass-half"></i></div>
+                        <div class="kpi-body">
+                            <span class="kpi-title">Days of Autonomy</span>
+                            <h3 class="kpi-value" id="kpiAutonomy">-- Days</h3>
+                            <span class="kpi-subtext" id="kpiAutonomySub">Peak Storage / Daily Demand</span>
+                        </div>
+                    </div>
+
                     <!-- Water Demand Met Card -->
                     <div class="kpi-card kpi-security">
                         <div class="kpi-icon"><i class="fas fa-shield-halved"></i></div>
@@ -248,13 +277,13 @@
                         </div>
                     </div>
 
-                    <!-- Financial Savings Card -->
+                    <!-- Financial Savings Card (Updated with Tanker Cost) -->
                     <div class="kpi-card kpi-savings">
                         <div class="kpi-icon"><i class="fas fa-indian-rupee-sign"></i></div>
                         <div class="kpi-body">
                             <span class="kpi-title">Estimated Annual Savings</span>
                             <h3 class="kpi-value" id="kpiSavings">₹ --</h3>
-                            <span class="kpi-subtext">Commercial tanker replacement</span>
+                            <span class="kpi-subtext" id="kpiSavingsSub">@ ₹150 / 1,000 L</span>
                         </div>
                     </div>
                 </div>

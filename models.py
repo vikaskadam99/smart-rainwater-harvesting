@@ -56,6 +56,9 @@ class Simulation(db.Model):
     total_deficit = db.Column(db.Float, nullable=False)            # Litres
     water_security_pct = db.Column(db.Float, nullable=False)       # %
     optimal_tank_capacity = db.Column(db.Float, nullable=False)    # Litres
+    tanker_cost_per_1000l = db.Column(db.Float, default=150.0, nullable=True) # INR / 1,000 L
+    days_of_autonomy = db.Column(db.Float, default=0.0, nullable=True)         # Days
+    peak_tank_storage = db.Column(db.Float, default=0.0, nullable=True)        # Litres
     estimated_annual_savings_inr = db.Column(db.Float, nullable=False) # INR
 
     # Detailed serialized JSON payloads
@@ -82,6 +85,9 @@ class Simulation(db.Model):
             "total_deficit": round(self.total_deficit, 1),
             "water_security_pct": round(self.water_security_pct, 1),
             "optimal_tank_capacity": round(self.optimal_tank_capacity, 1),
+            "tanker_cost_per_1000l": self.tanker_cost_per_1000l or 150.0,
+            "days_of_autonomy": round(self.days_of_autonomy or 0.0, 1),
+            "peak_tank_storage": round(self.peak_tank_storage or 0.0, 1),
             "estimated_annual_savings_inr": round(self.estimated_annual_savings_inr, 2),
             "monthly_results": json.loads(self.monthly_results_json),
             "recommendations": json.loads(self.recommendations_json)

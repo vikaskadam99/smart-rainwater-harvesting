@@ -26,8 +26,9 @@ MONTH_NAMES = [
 ]
 
 # Estimated local tanker / municipal water commercial replacement cost in India
-# Typical 5000L private tanker cost: Rs. 600 - 1200 (~Rs. 0.12 - 0.24 / Litre)
-AVERAGE_WATER_COST_PER_LITRE_INR = 0.12  # Rs. 120 per 1000 Litres
+# Default tanker cost: Rs. 150 per 1,000 Litres (Rs. 0.15 / Litre)
+DEFAULT_TANKER_COST_PER_1000L = 150.0
+AVERAGE_WATER_COST_PER_LITRE_INR = 0.15  # Rs. 150 per 1000 Litres
 
 
 def calculate_optimal_tank_capacity(
@@ -258,17 +259,20 @@ def run_simulation(
     num_users: int,
     daily_requirement: float,
     tank_capacity: float,
-    initial_storage: float = 0.0
+    initial_storage: float = 0.0,
+    tanker_cost_per_1000l: float = DEFAULT_TANKER_COST_PER_1000L
 ) -> Dict[str, Any]:
     """
     Executes a 12-month continuous water balance simulation.
-    Yields monthly supply, demand, tank storage levels, overflow spills, and deficits.
+    Yields monthly supply, demand, tank storage levels, overflow spills, deficits,
+    days of autonomy (Peak Storage / Daily Demand), and tanker-based financial savings.
     """
     roof_area = float(roof_area)
     runoff_coefficient = float(runoff_coefficient)
     num_users = int(num_users)
     daily_requirement = float(daily_requirement)
     tank_capacity = float(tank_capacity)
+    tanker_cost_per_1000l = float(tanker_cost_per_1000l)
     current_storage = min(tank_capacity, float(initial_storage))
 
     monthly_results = []
@@ -336,8 +340,17 @@ def run_simulation(
         monthly_rainfall, roof_area, runoff_coefficient, num_users, daily_requirement
     )
 
-    # Cost savings based on municipal/tanker replacement
-    estimated_annual_savings_inr = total_supplied * AVERAGE_WATER_COST_PER_LITRE_INR
+    # 1. Days of Autonomy Calculation:
+    # How many days the peak stored tank water can sustain the users without rain (Peak Tank Storage / Daily Demand)
+    peak_tank_storage = max([row["final_storage_L"] for row in monthly_results] + [0.0])
+    daily_total_demand = num_users * daily_requirement
+    days_of_autonomy = round(peak_tank_storage / daily_total_demand, 1) if daily_total_demand > 0 else 0.0
+
+    # 2. Financial Savings Estimator:
+    # Based on total usable harvested water (Total Harvest minus Overflow)
+    usable_harvest_L = max(0.0, total_harvest - total_overflow)
+    cost_per_litre = tanker_cost_per_1000l / 1000.0
+    estimated_annual_savings_inr = round(usable_harvest_L * cost_per_litre, 2)
 
     summary_data = {
         "annual_rainfall_forecast": round(sum(monthly_rainfall), 1),
@@ -349,7 +362,12 @@ def run_simulation(
         "total_supplied": round(total_supplied, 1),
         "water_security_pct": round(water_security_pct, 1),
         "optimal_tank_capacity": round(optimal_tank, 1),
-        "estimated_annual_savings_inr": round(estimated_annual_savings_inr, 2),
+        "days_of_autonomy": days_of_autonomy,
+        "peak_tank_storage_L": round(peak_tank_storage, 1),
+        "daily_total_demand_L": round(daily_total_demand, 1),
+        "usable_harvest_L": round(usable_harvest_L, 1),
+        "tanker_cost_per_1000l": round(tanker_cost_per_1000l, 2),
+        "estimated_annual_savings_inr": estimated_annual_savings_inr,
         "monthly_results": monthly_results
     }
 

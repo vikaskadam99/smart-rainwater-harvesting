@@ -44,7 +44,8 @@ PRESETS = [
         "runoff_coefficient": 0.85,
         "num_users": 4,
         "daily_requirement": 135.0,
-        "tank_capacity": 5000.0
+        "tank_capacity": 5000.0,
+        "tanker_cost_per_1000l": 150.0
     },
     {
         "id": "apartment",
@@ -58,7 +59,8 @@ PRESETS = [
         "runoff_coefficient": 0.85,
         "num_users": 40,
         "daily_requirement": 135.0,
-        "tank_capacity": 25000.0
+        "tank_capacity": 25000.0,
+        "tanker_cost_per_1000l": 150.0
     },
     {
         "id": "hostel",
@@ -72,7 +74,8 @@ PRESETS = [
         "runoff_coefficient": 0.90,
         "num_users": 120,
         "daily_requirement": 100.0,
-        "tank_capacity": 50000.0
+        "tank_capacity": 50000.0,
+        "tanker_cost_per_1000l": 150.0
     },
     {
         "id": "school",
@@ -86,7 +89,8 @@ PRESETS = [
         "runoff_coefficient": 0.75,
         "num_users": 85,
         "daily_requirement": 30.0,
-        "tank_capacity": 10000.0
+        "tank_capacity": 10000.0,
+        "tanker_cost_per_1000l": 150.0
     },
     {
         "id": "commercial",
@@ -100,7 +104,8 @@ PRESETS = [
         "runoff_coefficient": 0.85,
         "num_users": 200,
         "daily_requirement": 45.0,
-        "tank_capacity": 60000.0
+        "tank_capacity": 60000.0,
+        "tanker_cost_per_1000l": 150.0
     }
 ]
 
@@ -109,6 +114,22 @@ def init_db():
     """Initializes tables and populates historical rainfall records if empty."""
     with app.app_context():
         db.create_all()
+
+        # Seamless SQLite column migrations for new analytical features
+        try:
+            with db.engine.connect() as conn:
+                for col_name, col_type in [
+                    ("tanker_cost_per_1000l", "FLOAT DEFAULT 150.0"),
+                    ("days_of_autonomy", "FLOAT DEFAULT 0.0"),
+                    ("peak_tank_storage", "FLOAT DEFAULT 0.0")
+                ]:
+                    try:
+                        conn.execute(db.text(f"ALTER TABLE simulations ADD COLUMN {col_name} {col_type};"))
+                        conn.commit()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
         # Seed historical records from CSV if table is empty
         if HistoricalRainfall.query.count() == 0:
             df = load_dataset()
@@ -177,6 +198,7 @@ def api_simulate():
         num_users = int(data.get("num_users", 4))
         daily_req = float(data.get("daily_requirement", 135.0))
         tank_capacity = float(data.get("tank_capacity", 5000.0))
+        tanker_cost_per_1000l = float(data.get("tanker_cost_per_1000l", 150.0))
         scenario_name = str(data.get("scenario_name", "")).strip()
 
         # Validation
@@ -188,6 +210,8 @@ def api_simulate():
             return jsonify({"status": "error", "message": "Daily water requirement must be greater than 0 Litres."}), 400
         if tank_capacity < 0:
             return jsonify({"status": "error", "message": "Storage tank capacity cannot be negative."}), 400
+        if tanker_cost_per_1000l <= 0:
+            return jsonify({"status": "error", "message": "Tanker cost must be greater than 0."}), 400
         if not (0.1 <= runoff_coeff <= 1.0):
             return jsonify({"status": "error", "message": "Runoff coefficient must be between 0.1 and 1.0."}), 400
 
@@ -204,7 +228,8 @@ def api_simulate():
             num_users=num_users,
             daily_requirement=daily_req,
             tank_capacity=tank_capacity,
-            initial_storage=0.0
+            initial_storage=0.0,
+            tanker_cost_per_1000l=tanker_cost_per_1000l
         )
 
         # Merge forecasted dates into monthly rows
@@ -227,6 +252,9 @@ def api_simulate():
             num_users=num_users,
             daily_requirement=daily_req,
             tank_capacity=tank_capacity,
+            tanker_cost_per_1000l=tanker_cost_per_1000l,
+            days_of_autonomy=sim_result["days_of_autonomy"],
+            peak_tank_storage=sim_result["peak_tank_storage_L"],
             annual_rainfall_forecast=sim_result["annual_rainfall_forecast"],
             total_annual_harvest=sim_result["total_annual_harvest"],
             total_annual_demand=sim_result["total_annual_demand"],
@@ -254,7 +282,8 @@ def api_simulate():
                 "runoff_coefficient": runoff_coeff,
                 "num_users": num_users,
                 "daily_requirement": daily_req,
-                "tank_capacity": tank_capacity
+                "tank_capacity": tank_capacity,
+                "tanker_cost_per_1000l": tanker_cost_per_1000l
             },
             "kpi_summary": {
                 "annual_rainfall_forecast_mm": sim_result["annual_rainfall_forecast"],
@@ -265,6 +294,11 @@ def api_simulate():
                 "total_deficit_L": sim_result["total_deficit"],
                 "water_security_pct": sim_result["water_security_pct"],
                 "optimal_tank_capacity_L": sim_result["optimal_tank_capacity"],
+                "days_of_autonomy": sim_result["days_of_autonomy"],
+                "peak_tank_storage_L": sim_result["peak_tank_storage_L"],
+                "daily_total_demand_L": sim_result["daily_total_demand_L"],
+                "usable_harvest_L": sim_result["usable_harvest_L"],
+                "tanker_cost_per_1000l": sim_result["tanker_cost_per_1000l"],
                 "estimated_annual_savings_inr": sim_result["estimated_annual_savings_inr"]
             },
             "ml_metadata": {
@@ -349,11 +383,15 @@ def api_export_csv(sim_id):
     writer.writerow(["# Daily Demand per Person (L/day)", sim.daily_requirement])
     writer.writerow(["# Storage Tank Capacity (L)", sim.tank_capacity])
     writer.writerow(["# Optimal Recommended Tank Capacity (L)", sim.optimal_tank_capacity])
+    writer.writerow(["# Commercial Water Tanker Cost (INR / 1000L)", sim.tanker_cost_per_1000l or 150.0])
+    writer.writerow(["# Days of Autonomy (Peak Storage / Daily Demand)", f"{sim.days_of_autonomy or 0.0} Days"])
+    writer.writerow(["# Peak Tank Storage Reached (L)", sim.peak_tank_storage or 0.0])
     writer.writerow(["# Total Annual Harvest (L)", sim.total_annual_harvest])
     writer.writerow(["# Total Annual Demand (L)", sim.total_annual_demand])
     writer.writerow(["# Water Demand Met / Security (%)", sim.water_security_pct])
     writer.writerow(["# Total Overflow (L)", sim.total_overflow])
     writer.writerow(["# Total Deficit (L)", sim.total_deficit])
+    writer.writerow(["# Estimated Annual Cost Savings (INR)", sim.estimated_annual_savings_inr])
     writer.writerow([])
 
     # Table columns
@@ -397,5 +435,6 @@ def api_export_csv(sim_id):
 
 if __name__ == "__main__":
     init_db()
-    # Run development server
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5001))
+    print(f"Starting AquaHarvest AI on http://127.0.0.1:{port}")
+    app.run(host="127.0.0.1", port=port, debug=False)

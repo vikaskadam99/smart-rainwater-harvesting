@@ -3,26 +3,36 @@
  * ------------
  * Vanilla JavaScript controller for AquaHarvest AI.
  * Handles API interactions, UI form synchronization, Chart.js visualizations,
- * recommendation rendering, and simulation history management.
+ * recommendation rendering, simulation history management, and real-time
+ * interactive tank capacity / tanker cost simulation.
  */
 
 // Global State
 let locationsData = [];
 let presetsData = [];
 let currentSimulationId = null;
+let lastSimulationPayload = null; // Caches latest forecast & simulation data for real-time recalculations
+let saveDebounceTimer = null;
+
 let charts = {
     supplyDemand: null,
     storageDynamics: null,
     rainfallForecast: null
 };
 
-// Material to Runoff Coefficient mapping
+// Material to Runoff Coefficient mapping (BIS 15797)
 const RUNOFF_MAP = {
     "Concrete / RCC Slab": 0.85,
     "Galvanized Metal Sheet": 0.90,
     "Clay / Concrete Tiles": 0.75,
     "Brick Paved / Terracotta": 0.60
 };
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const MONTH_NAMES = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+];
 
 // DOM Content Loaded Handler
 document.addEventListener("DOMContentLoaded", () => {
@@ -51,17 +61,18 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 /**
- * Synchronize range sliders with numeric inputs
+ * Synchronize range sliders with numeric inputs and attach live recalculations
  */
 function initFormSync() {
     const pairs = [
         { range: "roofAreaRange", num: "roofAreaInput", display: "roofAreaDisplay", suffix: " m²" },
         { range: "numUsersRange", num: "numUsersInput", display: "numUsersDisplay", suffix: " Persons" },
         { range: "dailyReqRange", num: "dailyReqInput", display: "dailyReqDisplay", suffix: " L/day" },
-        { range: "tankCapRange", num: "tankCapInput", display: "tankCapDisplay", suffix: " Litres", formatComma: true }
+        { range: "tankCapRange", num: "tankCapInput", display: "tankCapDisplay", suffix: " Litres", formatComma: true },
+        { range: "tankerCostRange", num: "tankerCostInput", display: "tankerCostDisplay", prefix: "₹ ", suffix: " / 1,000 L" }
     ];
 
-    pairs.forEach(({ range, num, display, suffix, formatComma }) => {
+    pairs.forEach(({ range, num, display, prefix, suffix, formatComma }) => {
         const rangeEl = document.getElementById(range);
         const numEl = document.getElementById(num);
         const displayEl = document.getElementById(display);
@@ -69,18 +80,29 @@ function initFormSync() {
         if (!rangeEl || !numEl || !displayEl) return;
 
         const updateDisplay = (val) => {
+            const pre = prefix || "";
+            const suf = suffix || "";
             const formatted = formatComma ? Number(val).toLocaleString() : val;
-            displayEl.textContent = `${formatted}${suffix}`;
+            displayEl.textContent = `${pre}${formatted}${suf}`;
         };
 
         rangeEl.addEventListener("input", (e) => {
             numEl.value = e.target.value;
             updateDisplay(e.target.value);
+
+            // Real-time live update for tank capacity and tanker cost sliders
+            if (range === "tankCapRange" || range === "tankerCostRange") {
+                handleLiveParamChange();
+            }
         });
 
         numEl.addEventListener("input", (e) => {
             rangeEl.value = e.target.value;
             updateDisplay(e.target.value);
+
+            if (num === "tankCapInput" || num === "tankerCostInput") {
+                handleLiveParamChange();
+            }
         });
 
         // Initial display
@@ -96,6 +118,282 @@ function initFormSync() {
             runoffValDisplay.textContent = coeff.toFixed(2);
         });
     }
+}
+
+/**
+ * Real-time instantaneous recalculation when Tank Size or Tanker Cost is adjusted
+ */
+function handleLiveParamChange() {
+    if (!lastSimulationPayload || !lastSimulationPayload.monthly_results) {
+        return;
+    }
+
+    const tankCapacity = parseFloat(document.getElementById("tankCapInput").value) || 5000;
+    const tankerCost = parseFloat(document.getElementById("tankerCostInput").value) || 150;
+    const numUsers = parseInt(document.getElementById("numUsersInput").value) || 4;
+    const dailyReq = parseFloat(document.getElementById("dailyReqInput").value) || 135;
+
+    // 1. Instantaneous client-side hydrological simulation
+    const updated = runClientWaterBalance(
+        lastSimulationPayload.monthly_results,
+        tankCapacity,
+        tankerCost,
+        numUsers,
+        dailyReq
+    );
+
+    // 2. Update all 7 KPI cards immediately
+    updateKPIs(updated.kpi_summary, { tank_capacity: tankCapacity });
+
+    // 3. Update Chart 1 (Supply vs Demand)
+    if (charts.supplyDemand && charts.supplyDemand.data.datasets.length >= 3) {
+        charts.supplyDemand.data.datasets[2].data = updated.monthly_results.map(r => r.supplied_L);
+        charts.supplyDemand.update('none'); // No animation delay for fluid 60fps sliding
+    }
+
+    // 4. Update Chart 2 (Storage Dynamics & Overflow Ledger)
+    if (charts.storageDynamics && charts.storageDynamics.data.datasets.length >= 4) {
+        charts.storageDynamics.data.datasets[0].data = updated.monthly_results.map(r => r.final_storage_L);
+        charts.storageDynamics.data.datasets[1].data = updated.monthly_results.map(r => r.overflow_L);
+        charts.storageDynamics.data.datasets[2].data = updated.monthly_results.map(r => r.deficit_L);
+        charts.storageDynamics.data.datasets[3].data = updated.monthly_results.map(() => tankCapacity);
+        charts.storageDynamics.data.datasets[3].label = `Tank Capacity (${Math.round(tankCapacity).toLocaleString()} L)`;
+        charts.storageDynamics.update('none');
+    }
+
+    // 5. Update 12-Month Table
+    renderMonthlyTable(updated.monthly_results);
+
+    // 6. Update Recommendations
+    renderRecommendations(updated.recommendations);
+
+    // 7. Debounce backend persistence to SQLite (500ms after user pauses sliding)
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = setTimeout(() => {
+        runSimulation(true); // Silent background save without full-page spinner
+    }, 500);
+}
+
+/**
+ * Pure client-side instantaneous hydrological water balance calculator (~0.5ms)
+ */
+function runClientWaterBalance(existingMonthlyRows, tankCapacity, tankerCost, numUsers, dailyReq) {
+    let currentStorage = 0.0;
+    let totalHarvest = 0.0;
+    let totalDemand = 0.0;
+    let totalOverflow = 0.0;
+    let totalDeficit = 0.0;
+    let totalSupplied = 0.0;
+    let peakStorage = 0.0;
+
+    const newRows = [];
+
+    existingMonthlyRows.forEach((row, i) => {
+        const days = row.days || DAYS_IN_MONTH[i];
+        const harvested = row.harvest_L;
+        const demand = numUsers * dailyReq * days;
+
+        const startStorage = currentStorage;
+        const available = startStorage + harvested;
+
+        let supplied = 0.0;
+        let deficit = 0.0;
+        let overflow = 0.0;
+        let endStorage = 0.0;
+
+        if (available >= demand) {
+            supplied = demand;
+            deficit = 0.0;
+            const remaining = available - demand;
+            if (remaining > tankCapacity) {
+                overflow = remaining - tankCapacity;
+                endStorage = tankCapacity;
+            } else {
+                overflow = 0.0;
+                endStorage = remaining;
+            }
+        } else {
+            supplied = available;
+            deficit = demand - available;
+            overflow = 0.0;
+            endStorage = 0.0;
+        }
+
+        currentStorage = endStorage;
+        if (endStorage > peakStorage) {
+            peakStorage = endStorage;
+        }
+
+        totalHarvest += harvested;
+        totalDemand += demand;
+        totalOverflow += overflow;
+        totalDeficit += deficit;
+        totalSupplied += supplied;
+
+        newRows.push({
+            ...row,
+            demand_L: Math.round(demand),
+            initial_storage_L: Math.round(startStorage),
+            supplied_L: Math.round(supplied),
+            deficit_L: Math.round(deficit),
+            overflow_L: Math.round(overflow),
+            final_storage_L: Math.round(endStorage)
+        });
+    });
+
+    const netBalance = totalHarvest - totalDemand;
+    const waterSecurityPct = totalDemand > 0 ? Math.min(100.0, Math.max(0.0, (totalSupplied / totalDemand) * 100.0)) : 0.0;
+
+    // Feature 1: Days of Autonomy = Peak Storage / Daily Demand
+    const dailyTotalDemand = numUsers * dailyReq;
+    const daysOfAutonomy = dailyTotalDemand > 0 ? (peakStorage / dailyTotalDemand) : 0.0;
+
+    // Feature 2: Financial Savings based on usable harvest (Total Harvest minus Overflow)
+    const usableHarvestL = Math.max(0.0, totalHarvest - totalOverflow);
+    const costPerLitre = tankerCost / 1000.0;
+    const estimatedSavingsInr = usableHarvestL * costPerLitre;
+
+    const optimalTank = (lastSimulationPayload.kpi_summary && lastSimulationPayload.kpi_summary.optimal_tank_capacity_L)
+        ? lastSimulationPayload.kpi_summary.optimal_tank_capacity_L
+        : 15000;
+
+    const summaryData = {
+        annual_rainfall_forecast_mm: (lastSimulationPayload.kpi_summary && lastSimulationPayload.kpi_summary.annual_rainfall_forecast_mm) || 1000,
+        total_annual_harvest_L: totalHarvest,
+        total_annual_demand_L: totalDemand,
+        net_balance_L: netBalance,
+        total_overflow_L: totalOverflow,
+        total_deficit_L: totalDeficit,
+        total_supplied_L: totalSupplied,
+        water_security_pct: waterSecurityPct,
+        optimal_tank_capacity_L: optimalTank,
+        days_of_autonomy: daysOfAutonomy,
+        peak_tank_storage_L: peakStorage,
+        daily_total_demand_L: dailyTotalDemand,
+        usable_harvest_L: usableHarvestL,
+        tanker_cost_per_1000l: tankerCost,
+        estimated_annual_savings_inr: estimatedSavingsInr
+    };
+
+    // Client-side rule-based recommendations synthesis
+    const recommendations = generateClientRecommendations(
+        summaryData,
+        tankCapacity,
+        optimalTank,
+        newRows
+    );
+
+    return {
+        kpi_summary: summaryData,
+        monthly_results: newRows,
+        recommendations: recommendations
+    };
+}
+
+/**
+ * Generate client-side recommendations for dynamic live feedback
+ */
+function generateClientRecommendations(summary, tankCapacity, optimalTank, monthlyRows) {
+    const recs = [];
+    const harvest = summary.total_annual_harvest_L;
+    const overflow = summary.total_overflow_L;
+    const deficit = summary.total_deficit_L;
+    const securityPct = summary.water_security_pct;
+    const overflowPct = harvest > 0 ? (overflow / harvest * 100) : 0;
+    const capacityRatio = tankCapacity / Math.max(1, optimalTank);
+
+    if (capacityRatio < 0.65) {
+        recs.push({
+            category: "Storage Tank Sizing",
+            type: "warning",
+            icon: "fas fa-exclamation-triangle",
+            title: "Existing Storage Tank is Under-Sized",
+            summary: `Your current tank capacity (${Math.round(tankCapacity).toLocaleString()} L) spills significant peak monsoon rainwater.`,
+            details: `Based on mass balance optimization, ${Math.round(optimalTank).toLocaleString()} L is recommended. Increasing storage captures more of the ${Math.round(overflow).toLocaleString()} L overflow and raises water security.`,
+            priority: "High"
+        });
+    } else if (capacityRatio <= 1.35) {
+        recs.push({
+            category: "Storage Tank Sizing",
+            type: "success",
+            icon: "fas fa-check-circle",
+            title: "Optimal Tank Capacity Configuration",
+            summary: `Your tank (${Math.round(tankCapacity).toLocaleString()} L) is well-matched to your rooftop catchment yield.`,
+            details: `Minimal overflow spill occurs, and your storage captures peak monsoon precipitation efficiently with low dead-storage overhead.`,
+            priority: "Medium"
+        });
+    } else {
+        recs.push({
+            category: "Storage Tank Sizing",
+            type: "info",
+            icon: "fas fa-info-circle",
+            title: "Tank Sized for Extended Dry-Spell Carryover",
+            summary: `Tank (${Math.round(tankCapacity).toLocaleString()} L) exceeds single-season yield optimum (${Math.round(optimalTank).toLocaleString()} L).`,
+            details: `Provides multi-month storage resilience. Ensure periodic silt cleaning and disinfection (UV/chlorination) during extended retention.`,
+            priority: "Low"
+        });
+    }
+
+    // Groundwater recharge advisory
+    if (overflow > 15000 || overflowPct > 18.0) {
+        const pitSide = Math.round(Math.sqrt(Math.min(20, Math.max(2.5, overflow / 12000))) * 10) / 10;
+        recs.push({
+            category: "Groundwater Recharge",
+            type: "primary",
+            icon: "fas fa-water",
+            title: "Construct Artificial Aquifer Recharge Pit / Shaft",
+            summary: `${Math.round(overflow).toLocaleString()} L of monsoon overflow can recharge your local water table.`,
+            details: `Route overflow into a gravel-sand percolation recharge pit (${pitSide}m × ${pitSide}m × 2.5m deep) or V-wire screened injection shaft.`,
+            priority: "High"
+        });
+    } else {
+        recs.push({
+            category: "Groundwater Recharge",
+            type: "secondary",
+            icon: "fas fa-seedling",
+            title: "Garden Soakaway & Percolation Trenches",
+            summary: `Overflow is low (${Math.round(overflow).toLocaleString()} L). Direct surplus into landscaped soakaways.`,
+            details: `Install shallow gravel trenches to replenish topsoil moisture without heavy excavation.`,
+            priority: "Low"
+        });
+    }
+
+    // Demand management
+    const deficitMonths = monthlyRows.filter(r => r.deficit_L > 0).map(r => r.label || r.month_name);
+    if (deficit > 0) {
+        recs.push({
+            category: "Water Demand Management",
+            type: "warning",
+            icon: "fas fa-tint-slash",
+            title: `Dry-Season Deficit Mitigation (${deficitMonths.length} Months)`,
+            summary: `Total deficit of ${Math.round(deficit).toLocaleString()} L requires conservation or tanker supply.`,
+            details: `1. Greywater Recycling: Reusing bath/washbasin greywater for toilet flushing cuts demand by ~35%.\n2. Low-Flow Fixtures: 6 L/min tap aerators reduce daily domestic demand from 135 L to 90 L/capita.`,
+            priority: "High"
+        });
+    } else {
+        recs.push({
+            category: "Water Demand Management",
+            type: "success",
+            icon: "fas fa-trophy",
+            title: "100% Net Zero Rainwater Sufficiency Achieved",
+            summary: `Projected rainwater harvesting fully covers annual water consumption requirements!`,
+            details: `Your roof catchment and storage capacity meet 100% of simulated water demand.`,
+            priority: "Medium"
+        });
+    }
+
+    // Filtration protocol
+    recs.push({
+        category: "Filtration & Quality",
+        type: "info",
+        icon: "fas fa-filter",
+        title: "First-Flush Diverter & Multi-Stage Filtration Protocol",
+        summary: "Bypass first 1.5 mm of rain and deploy dual-mesh filtration before storage.",
+        details: "Install an automatic first-flush diverter to discard initial roof debris, followed by 100-micron stainless mesh and secondary sand filtration.",
+        priority: "Medium"
+    });
+
+    return recs;
 }
 
 /**
@@ -260,7 +558,7 @@ function applyPreset(preset) {
         updateLocationHint();
     }
 
-    const setInputAndRange = (numId, rangeId, displayId, val, suffix, formatComma = false) => {
+    const setInputAndRange = (numId, rangeId, displayId, val, suffix, prefix = "", formatComma = false) => {
         const num = document.getElementById(numId);
         const range = document.getElementById(rangeId);
         const display = document.getElementById(displayId);
@@ -268,14 +566,15 @@ function applyPreset(preset) {
         if (range) range.value = val;
         if (display) {
             const formatted = formatComma ? Number(val).toLocaleString() : val;
-            display.textContent = `${formatted}${suffix}`;
+            display.textContent = `${prefix}${formatted}${suffix}`;
         }
     };
 
     setInputAndRange("roofAreaInput", "roofAreaRange", "roofAreaDisplay", preset.roof_area, " m²");
     setInputAndRange("numUsersInput", "numUsersRange", "numUsersDisplay", preset.num_users, " Persons");
     setInputAndRange("dailyReqInput", "dailyReqRange", "dailyReqDisplay", preset.daily_requirement, " L/day");
-    setInputAndRange("tankCapInput", "tankCapRange", "tankCapDisplay", preset.tank_capacity, " Litres", true);
+    setInputAndRange("tankCapInput", "tankCapRange", "tankCapDisplay", preset.tank_capacity, " Litres", "", true);
+    setInputAndRange("tankerCostInput", "tankerCostRange", "tankerCostDisplay", preset.tanker_cost_per_1000l || 150, " / 1,000 L", "₹ ");
 
     const matSelect = document.getElementById("roofMaterialSelect");
     if (matSelect) {
@@ -290,7 +589,7 @@ function applyPreset(preset) {
     }
 
     // Auto-run simulation with the new preset
-    runSimulation();
+    runSimulation(false);
 }
 
 /**
@@ -298,15 +597,15 @@ function applyPreset(preset) {
  */
 function handleSimulationSubmit(e) {
     e.preventDefault();
-    runSimulation();
+    runSimulation(false);
 }
 
 /**
  * Primary simulation caller
  */
-async function runSimulation() {
+async function runSimulation(silent = false) {
     const overlay = document.getElementById("loadingOverlay");
-    if (overlay) overlay.classList.remove("d-none");
+    if (overlay && !silent) overlay.classList.remove("d-none");
 
     const location = document.getElementById("locationSelect").value;
     const roofArea = parseFloat(document.getElementById("roofAreaInput").value);
@@ -315,6 +614,7 @@ async function runSimulation() {
     const numUsers = parseInt(document.getElementById("numUsersInput").value);
     const dailyRequirement = parseFloat(document.getElementById("dailyReqInput").value);
     const tankCapacity = parseFloat(document.getElementById("tankCapInput").value);
+    const tankerCost = parseFloat(document.getElementById("tankerCostInput").value) || 150;
     const scenarioName = document.getElementById("scenarioNameInput").value.trim();
 
     const payload = {
@@ -325,6 +625,7 @@ async function runSimulation() {
         num_users: numUsers,
         daily_requirement: dailyRequirement,
         tank_capacity: tankCapacity,
+        tanker_cost_per_1000l: tankerCost,
         scenario_name: scenarioName
     };
 
@@ -339,6 +640,8 @@ async function runSimulation() {
 
         if (data.status === "success") {
             currentSimulationId = data.simulation_id;
+            lastSimulationPayload = data; // Cache for live slider manipulations
+
             const btnExport = document.getElementById("btnExportCSV");
             if (btnExport) btnExport.disabled = false;
 
@@ -349,18 +652,18 @@ async function runSimulation() {
             renderRecommendations(data.recommendations);
             loadHistory();
         } else {
-            alert(`Simulation Error: ${data.message}`);
+            if (!silent) alert(`Simulation Error: ${data.message}`);
         }
     } catch (err) {
         console.error("Simulation request failed:", err);
-        alert("Failed to connect to the simulation server.");
+        if (!silent) alert("Failed to connect to the simulation server.");
     } finally {
-        if (overlay) overlay.classList.add("d-none");
+        if (overlay && !silent) overlay.classList.add("d-none");
     }
 }
 
 /**
- * Update KPI Summary Cards
+ * Update KPI Summary Cards (Handles all 7 analytical KPI cards)
  */
 function updateKPIs(kpi, inputs) {
     const kpiHarvest = document.getElementById("kpiHarvest");
@@ -373,12 +676,36 @@ function updateKPIs(kpi, inputs) {
     const kpiBalance = document.getElementById("kpiBalance");
     const kpiBalanceSub = document.getElementById("kpiBalanceSub");
     const kpiSavings = document.getElementById("kpiSavings");
+    const kpiSavingsSub = document.getElementById("kpiSavingsSub");
+    const kpiAutonomy = document.getElementById("kpiAutonomy");
+    const kpiAutonomySub = document.getElementById("kpiAutonomySub");
 
+    // 1. Annual Harvest
     if (kpiHarvest) kpiHarvest.textContent = `${Math.round(kpi.total_annual_harvest_L).toLocaleString()} L`;
     if (kpiHarvestSub) kpiHarvestSub.textContent = `Forecast: ${kpi.annual_rainfall_forecast_mm.toFixed(1)} mm rainfall`;
 
+    // 2. Annual Demand
     if (kpiDemand) kpiDemand.textContent = `${Math.round(kpi.total_annual_demand_L).toLocaleString()} L`;
 
+    // 3. Days of Autonomy (NEW Feature 1: Peak Storage / Daily Demand)
+    if (kpiAutonomy) {
+        const days = kpi.days_of_autonomy !== undefined ? kpi.days_of_autonomy : 0.0;
+        kpiAutonomy.textContent = `${days.toFixed(1)} Days`;
+        if (days >= 30) {
+            kpiAutonomy.className = "kpi-value text-success";
+        } else if (days >= 14) {
+            kpiAutonomy.className = "kpi-value text-warning";
+        } else {
+            kpiAutonomy.className = "kpi-value";
+        }
+    }
+    if (kpiAutonomySub) {
+        const peak = Math.round(kpi.peak_tank_storage_L || 0);
+        const daily = Math.round(kpi.daily_total_demand_L || 0);
+        kpiAutonomySub.textContent = `Peak: ${peak.toLocaleString()} L | Daily: ${daily.toLocaleString()} L/day`;
+    }
+
+    // 4. Rainwater Security Met
     if (kpiSecurity) {
         kpiSecurity.textContent = `${kpi.water_security_pct.toFixed(1)}%`;
         if (kpi.water_security_pct >= 85) {
@@ -394,9 +721,11 @@ function updateKPIs(kpi, inputs) {
         kpiSecuritySub.textContent = unmet > 0 ? `Unmet deficit: ${Math.round(unmet).toLocaleString()} L` : "Fully self-reliant";
     }
 
+    // 5. Optimal Tank Size
     if (kpiOptimalTank) kpiOptimalTank.textContent = `${Math.round(kpi.optimal_tank_capacity_L).toLocaleString()} L`;
     if (kpiOptimalSub) {
-        const diff = inputs.tank_capacity - kpi.optimal_tank_capacity_L;
+        const cap = inputs.tank_capacity !== undefined ? inputs.tank_capacity : (kpi.optimal_tank_capacity_L || 5000);
+        const diff = cap - kpi.optimal_tank_capacity_L;
         if (Math.abs(diff) < 1000) {
             kpiOptimalSub.textContent = "Current tank is perfectly sized";
         } else if (diff < 0) {
@@ -406,6 +735,7 @@ function updateKPIs(kpi, inputs) {
         }
     }
 
+    // 6. Overflow / Deficit Balance
     if (kpiBalance) {
         kpiBalance.textContent = `${Math.round(kpi.total_overflow_L).toLocaleString()} L`;
     }
@@ -413,8 +743,14 @@ function updateKPIs(kpi, inputs) {
         kpiBalanceSub.textContent = `Overflow: ${Math.round(kpi.total_overflow_L).toLocaleString()} L | Deficit: ${Math.round(kpi.total_deficit_L).toLocaleString()} L`;
     }
 
+    // 7. Financial Savings Estimator (Feature 2: Usable Harvest * Tanker Cost)
     if (kpiSavings) {
         kpiSavings.textContent = `₹ ${Math.round(kpi.estimated_annual_savings_inr).toLocaleString()}`;
+    }
+    if (kpiSavingsSub) {
+        const costRate = Math.round(kpi.tanker_cost_per_1000l || 150);
+        const usable = Math.round(kpi.usable_harvest_L !== undefined ? kpi.usable_harvest_L : (kpi.total_annual_harvest_L - kpi.total_overflow_L));
+        kpiSavingsSub.textContent = `@ ₹${costRate} / 1,000 L (Usable: ${usable.toLocaleString()} L)`;
     }
 }
 
@@ -784,6 +1120,7 @@ async function loadHistory() {
 
             data.simulations.forEach(sim => {
                 const tr = document.createElement("tr");
+                const autonomy = sim.days_of_autonomy !== undefined ? sim.days_of_autonomy : 0.0;
                 tr.innerHTML = `
                     <td>#${sim.id}</td>
                     <td>${sim.created_at.split(' ')[0]}</td>
@@ -791,9 +1128,9 @@ async function loadHistory() {
                     <td>${sim.roof_area} m²</td>
                     <td>${Math.round(sim.tank_capacity).toLocaleString()} L</td>
                     <td>${Math.round(sim.total_annual_harvest).toLocaleString()} L</td>
-                    <td>${Math.round(sim.total_annual_demand).toLocaleString()} L</td>
                     <td><span class="badge ${sim.water_security_pct >= 75 ? 'badge-norm' : 'badge-secondary'}">${sim.water_security_pct.toFixed(1)}%</span></td>
-                    <td><strong>${Math.round(sim.optimal_tank_capacity).toLocaleString()} L</strong></td>
+                    <td><span class="text-info font-semibold">${autonomy.toFixed(1)} Days</span></td>
+                    <td><strong>₹ ${Math.round(sim.estimated_annual_savings_inr).toLocaleString()}</strong></td>
                     <td>
                         <button class="btn btn-sm btn-secondary" onclick="loadSimulationById(${sim.id})" title="Load Scenario into View">
                             <i class="fas fa-eye"></i> View
@@ -833,7 +1170,7 @@ window.loadSimulationById = async function(simId) {
             document.getElementById("locationSelect").value = sim.location;
             updateLocationHint();
 
-            const setInputAndRange = (numId, rangeId, displayId, val, suffix, formatComma = false) => {
+            const setInputAndRange = (numId, rangeId, displayId, val, suffix, prefix = "", formatComma = false) => {
                 const num = document.getElementById(numId);
                 const range = document.getElementById(rangeId);
                 const display = document.getElementById(displayId);
@@ -841,14 +1178,15 @@ window.loadSimulationById = async function(simId) {
                 if (range) range.value = val;
                 if (display) {
                     const formatted = formatComma ? Number(val).toLocaleString() : val;
-                    display.textContent = `${formatted}${suffix}`;
+                    display.textContent = `${prefix}${formatted}${suffix}`;
                 }
             };
 
             setInputAndRange("roofAreaInput", "roofAreaRange", "roofAreaDisplay", sim.roof_area, " m²");
             setInputAndRange("numUsersInput", "numUsersRange", "numUsersDisplay", sim.num_users, " Persons");
             setInputAndRange("dailyReqInput", "dailyReqRange", "dailyReqDisplay", sim.daily_requirement, " L/day");
-            setInputAndRange("tankCapInput", "tankCapRange", "tankCapDisplay", sim.tank_capacity, " Litres", true);
+            setInputAndRange("tankCapInput", "tankCapRange", "tankCapDisplay", sim.tank_capacity, " Litres", "", true);
+            setInputAndRange("tankerCostInput", "tankerCostRange", "tankerCostDisplay", sim.tanker_cost_per_1000l || 150, " / 1,000 L", "₹ ");
 
             document.getElementById("roofMaterialSelect").value = sim.roof_material;
             document.getElementById("runoffValDisplay").textContent = sim.runoff_coefficient.toFixed(2);
@@ -864,12 +1202,17 @@ window.loadSimulationById = async function(simId) {
                 total_deficit_L: sim.total_deficit,
                 water_security_pct: sim.water_security_pct,
                 optimal_tank_capacity_L: sim.optimal_tank_capacity,
+                days_of_autonomy: sim.days_of_autonomy || 0.0,
+                peak_tank_storage_L: sim.peak_tank_storage || 0.0,
+                daily_total_demand_L: (sim.num_users * sim.daily_requirement) || 0.0,
+                usable_harvest_L: Math.max(0, (sim.total_annual_harvest - sim.total_overflow)),
+                tanker_cost_per_1000l: sim.tanker_cost_per_1000l || 150.0,
                 estimated_annual_savings_inr: sim.estimated_annual_savings_inr
             }, {
                 tank_capacity: sim.tank_capacity
             });
 
-            // Re-fetch ML historical metadata for charts if needed
+            // Re-fetch ML historical metadata for charts
             const mlRes = await fetch("/api/simulate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -880,11 +1223,13 @@ window.loadSimulationById = async function(simId) {
                     runoff_coefficient: sim.runoff_coefficient,
                     num_users: sim.num_users,
                     daily_requirement: sim.daily_requirement,
-                    tank_capacity: sim.tank_capacity
+                    tank_capacity: sim.tank_capacity,
+                    tanker_cost_per_1000l: sim.tanker_cost_per_1000l || 150.0
                 })
             });
             const freshData = await mlRes.json();
             if (freshData.status === "success") {
+                lastSimulationPayload = freshData;
                 renderCharts(freshData);
             }
 
