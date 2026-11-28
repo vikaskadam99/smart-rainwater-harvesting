@@ -506,6 +506,31 @@ function updateLocationHint() {
     const loc = locationsData.find(l => l.region === select.value);
     if (loc) {
         hint.innerHTML = `<strong>${loc.state}</strong> &bull; Avg: ${loc.avg_annual_rainfall_mm} mm &bull; Peak: ${loc.wettest_month}`;
+        if (loc.historical_stats) {
+            updateHistoricalStatsBadge(loc.historical_stats);
+        }
+    }
+}
+
+/**
+ * Update the Historical Rainfall Stats (Pandas & NumPy) summary badge
+ */
+function updateHistoricalStatsBadge(stats) {
+    if (!stats) return;
+    const meanEl = document.getElementById("stat10YrMean");
+    const stdEl = document.getElementById("stat10YrStd");
+    const peakEl = document.getElementById("statPeakMonth");
+
+    if (meanEl && stats.mean_annual_rainfall_mm !== undefined) {
+        meanEl.textContent = `${stats.mean_annual_rainfall_mm.toFixed(1)} mm`;
+    }
+    if (stdEl && stats.std_annual_rainfall_mm !== undefined) {
+        stdEl.textContent = `± ${stats.std_annual_rainfall_mm.toFixed(1)} mm`;
+    }
+    if (peakEl && stats.peak_monsoon_month) {
+        const peakVal = stats.peak_monsoon_mean_mm ? ` (${stats.peak_monsoon_mean_mm.toFixed(0)} mm)` : "";
+        const peakMonth = stats.peak_monsoon_month_short || stats.peak_monsoon_month;
+        peakEl.textContent = `${peakMonth}${peakVal}`;
     }
 }
 
@@ -644,6 +669,10 @@ async function runSimulation(silent = false) {
 
             const btnExport = document.getElementById("btnExportCSV");
             if (btnExport) btnExport.disabled = false;
+
+            if (data.historical_stats) {
+                updateHistoricalStatsBadge(data.historical_stats);
+            }
 
             updateKPIs(data.kpi_summary, payload);
             updateMLMeta(data.ml_metadata);

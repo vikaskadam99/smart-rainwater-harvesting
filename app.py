@@ -301,10 +301,12 @@ def api_simulate():
                 "tanker_cost_per_1000l": sim_result["tanker_cost_per_1000l"],
                 "estimated_annual_savings_inr": sim_result["estimated_annual_savings_inr"]
             },
+            "historical_stats": ml_result.get("historical_stats", {}),
             "ml_metadata": {
                 "metrics": ml_result["metrics"],
                 "feature_importances": ml_result["feature_importances"],
-                "historical_recent": ml_result["historical_recent"]
+                "historical_recent": ml_result["historical_recent"],
+                "historical_stats": ml_result.get("historical_stats", {})
             },
             "monthly_results": sim_result["monthly_results"],
             "recommendations": sim_result["recommendations"]

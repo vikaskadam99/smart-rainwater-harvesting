@@ -1,13 +1,15 @@
 """
 ml_model.py
 -----------
-Machine Learning pipeline for monthly rainfall forecasting using
-RandomForestRegressor with lag features, cyclical calendar transforms,
-and autoregressive multi-step recursive forecasting.
+Machine Learning pipeline and climatological data analytics for monthly rainfall forecasting.
+Actively utilizes:
+  - Pandas: Data ingestion, datetime grouping, series lag creation, rolling windows, and tabular aggregation.
+  - NumPy: Numerical vectorization, trigonometric cyclical encodings, array statistical computations
+           (mean, sample standard deviation, argmax for peak monsoon detection, min/max metrics).
+  - Scikit-learn: RandomForestRegressor for recursive multi-step forecasting.
 """
 
 import os
-import math
 from typing import Dict, List, Tuple, Any
 import numpy as np
 import pandas as pd
@@ -27,7 +29,7 @@ _MODEL_CACHE: Dict[str, Any] = {}
 
 
 def load_dataset() -> pd.DataFrame:
-    """Load rainfall dataset from CSV. If missing, generate it dynamically."""
+    """Load rainfall dataset from CSV using Pandas. If missing, generate it dynamically."""
     if not os.path.exists(DATA_FILE_PATH):
         from generate_data import generate_rainfall_dataset
         os.makedirs(os.path.dirname(DATA_FILE_PATH), exist_ok=True)
@@ -38,6 +40,70 @@ def load_dataset() -> pd.DataFrame:
     return pd.read_csv(DATA_FILE_PATH)
 
 
+def calculate_regional_rainfall_statistics(region_df: pd.DataFrame) -> Dict[str, Any]:
+    """
+    Computes rigorous historical climatological summary statistics using
+    both Pandas (grouping, aggregation) and NumPy (vectorized mathematical functions):
+      - 10+ Year Historical Mean Annual Rainfall (np.mean)
+      - Historical Sample Standard Deviation (np.std, ddof=1)
+      - Peak Monsoon Month identification (np.argmax over monthly averages)
+      - Minimum and Maximum rainfall metrics (np.min, np.max)
+      - Coefficient of Variation (CV %) and Monsoon Concentration Ratio
+    """
+    # 1. Annual rainfall totals using Pandas groupby & NumPy array conversion
+    annual_totals_series = region_df.groupby("year")["rainfall_mm"].sum()
+    annual_totals_np = annual_totals_series.to_numpy()
+
+    # NumPy statistical summary computations
+    mean_annual_rainfall = float(np.mean(annual_totals_np))
+    std_annual_rainfall = float(np.std(annual_totals_np, ddof=1)) if len(annual_totals_np) > 1 else 0.0
+    cv_pct = float((std_annual_rainfall / mean_annual_rainfall) * 100.0) if mean_annual_rainfall > 0 else 0.0
+    min_annual_rainfall = float(np.min(annual_totals_np))
+    max_annual_rainfall = float(np.max(annual_totals_np))
+
+    # 2. Monthly means & std using Pandas groupby and NumPy vectorized ops
+    monthly_means_series = region_df.groupby("month")["rainfall_mm"].mean()
+    monthly_means_np = monthly_means_series.to_numpy()
+
+    monthly_std_series = region_df.groupby("month")["rainfall_mm"].std().fillna(0.0)
+    monthly_std_np = monthly_std_series.to_numpy()
+
+    # 3. Peak monsoon month detection using NumPy argmax
+    peak_month_idx_0based = int(np.argmax(monthly_means_np))
+    peak_month_num = peak_month_idx_0based + 1
+    peak_monsoon_month_name = MONTH_NAMES_FULL[peak_month_idx_0based]
+    peak_monsoon_month_short = MONTH_NAMES_SHORT[peak_month_idx_0based]
+    peak_month_mean_mm = float(monthly_means_np[peak_month_idx_0based])
+    peak_month_std_mm = float(monthly_std_np[peak_month_idx_0based])
+
+    # Driest month detection using NumPy argmin
+    driest_month_idx_0based = int(np.argmin(monthly_means_np))
+    driest_month_name = MONTH_NAMES_FULL[driest_month_idx_0based]
+    driest_month_mean_mm = float(monthly_means_np[driest_month_idx_0based])
+
+    # Monsoon concentration ratio (June-September = months 6,7,8,9, i.e. indices 5..8)
+    monsoon_total_mm = float(np.sum(monthly_means_np[5:9]))
+    annual_mean_from_months = float(np.sum(monthly_means_np))
+    monsoon_concentration_pct = float((monsoon_total_mm / annual_mean_from_months) * 100.0) if annual_mean_from_months > 0 else 0.0
+
+    return {
+        "mean_annual_rainfall_mm": round(mean_annual_rainfall, 1),
+        "std_annual_rainfall_mm": round(std_annual_rainfall, 1),
+        "cv_pct": round(cv_pct, 1),
+        "min_annual_rainfall_mm": round(min_annual_rainfall, 1),
+        "max_annual_rainfall_mm": round(max_annual_rainfall, 1),
+        "peak_monsoon_month": peak_monsoon_month_name,
+        "peak_monsoon_month_short": peak_monsoon_month_short,
+        "peak_monsoon_mean_mm": round(peak_month_mean_mm, 1),
+        "peak_monsoon_std_mm": round(peak_month_std_mm, 1),
+        "driest_month": driest_month_name,
+        "driest_month_mean_mm": round(driest_month_mean_mm, 1),
+        "monsoon_concentration_pct": round(monsoon_concentration_pct, 1),
+        "years_recorded": int(len(annual_totals_series)),
+        "analytics_engine": "Pandas & NumPy Vectorized Pipeline"
+    }
+
+
 def get_available_locations() -> List[Dict[str, Any]]:
     """Returns metadata and climatological summary for each supported location."""
     df = load_dataset()
@@ -45,21 +111,22 @@ def get_available_locations() -> List[Dict[str, Any]]:
 
     for region, group in df.groupby("region"):
         state = group["state"].iloc[0] if "state" in group.columns else "India"
-        annual_series = group.groupby("year")["rainfall_mm"].sum()
-        avg_annual = round(float(annual_series.mean()), 1)
 
-        monthly_means = group.groupby("month")["rainfall_mm"].mean()
-        wettest_month_idx = int(monthly_means.idxmax())
-        wettest_month = MONTH_NAMES_FULL[wettest_month_idx - 1]
+        # Compute full NumPy & Pandas statistical summary
+        stats = calculate_regional_rainfall_statistics(group)
 
         locations.append({
             "region": region,
             "state": state,
-            "avg_annual_rainfall_mm": avg_annual,
-            "wettest_month": wettest_month,
-            "min_annual_rainfall_mm": round(float(annual_series.min()), 1),
-            "max_annual_rainfall_mm": round(float(annual_series.max()), 1),
-            "records_count": len(group)
+            "avg_annual_rainfall_mm": stats["mean_annual_rainfall_mm"],
+            "wettest_month": stats["peak_monsoon_month"],
+            "wettest_month_mean_mm": stats["peak_monsoon_mean_mm"],
+            "std_annual_rainfall_mm": stats["std_annual_rainfall_mm"],
+            "min_annual_rainfall_mm": stats["min_annual_rainfall_mm"],
+            "max_annual_rainfall_mm": stats["max_annual_rainfall_mm"],
+            "monsoon_concentration_pct": stats["monsoon_concentration_pct"],
+            "records_count": len(group),
+            "historical_stats": stats
         })
 
     # Sort alphabetically with Belagavi / Chikodi first
@@ -69,24 +136,25 @@ def get_available_locations() -> List[Dict[str, Any]]:
 
 def build_feature_dataframe(series_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Constructs time-series features:
-      - Cyclical calendar transforms (sin_month, cos_month)
-      - Autoregressive lag features (lag_1, lag_2, lag_3, lag_12)
-      - Rolling statistics (rolling_mean_3, rolling_std_3, rolling_mean_12)
+    Constructs time-series features actively using Pandas and NumPy:
+      - Trigonometric cyclical calendar transforms using np.sin, np.cos, np.pi
+      - Autoregressive lag features using pd.Series.shift
+      - Rolling window statistics using pd.Series.rolling
     """
     df = series_df.copy().sort_values(by=["year", "month"]).reset_index(drop=True)
 
-    # Cyclical trigonometric transforms for periodic annual seasonality
-    df["sin_month"] = np.sin(2 * np.pi * df["month"] / 12.0)
-    df["cos_month"] = np.cos(2 * np.pi * df["month"] / 12.0)
+    # Cyclical trigonometric transforms for periodic annual seasonality with NumPy
+    month_rad = 2.0 * np.pi * df["month"].to_numpy() / 12.0
+    df["sin_month"] = np.sin(month_rad)
+    df["cos_month"] = np.cos(month_rad)
 
-    # Lags
+    # Autoregressive Lags using Pandas shift
     df["lag_1"] = df["rainfall_mm"].shift(1)
     df["lag_2"] = df["rainfall_mm"].shift(2)
     df["lag_3"] = df["rainfall_mm"].shift(3)
-    df["lag_12"] = df["rainfall_mm"].shift(12)  # Critical 1-year seasonal lag
+    df["lag_12"] = df["rainfall_mm"].shift(12)  # 1-year seasonal lag
 
-    # Rolling windows of prior rainfall
+    # Rolling windows of prior rainfall using Pandas rolling
     df["rolling_mean_3"] = df["rainfall_mm"].shift(1).rolling(window=3, min_periods=1).mean()
     df["rolling_std_3"] = df["rainfall_mm"].shift(1).rolling(window=3, min_periods=1).std().fillna(0.0)
     df["rolling_mean_12"] = df["rainfall_mm"].shift(1).rolling(window=12, min_periods=1).mean()
@@ -129,6 +197,10 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
     # Sort chronological
     region_df = region_df.sort_values(by=["year", "month"]).reset_index(drop=True)
 
+    # Calculate comprehensive historical stats via NumPy & Pandas
+    historical_stats = calculate_regional_rainfall_statistics(region_df)
+
+    # Preprocessing & Feature Engineering
     feature_df = build_feature_dataframe(region_df)
 
     X = feature_df[FEATURE_COLS]
@@ -167,7 +239,7 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
     # Feature importances
     importances = dict(zip(FEATURE_COLS, [round(float(v), 4) for v in prod_rf.feature_importances_]))
 
-    # Autoregressive recursive multi-step forecasting for next 12 months
+    # Autoregressive recursive multi-step forecasting for next 12 months using NumPy calculations
     last_year = int(region_df["year"].iloc[-1])
     last_month = int(region_df["month"].iloc[-1])
 
@@ -184,8 +256,10 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
             curr_month = 1
             curr_year += 1
 
-        sin_m = math.sin(2 * math.pi * curr_month / 12.0)
-        cos_m = math.cos(2 * math.pi * curr_month / 12.0)
+        # NumPy trigonometric transformations
+        rad = 2.0 * np.pi * curr_month / 12.0
+        sin_m = float(np.sin(rad))
+        cos_m = float(np.cos(rad))
 
         # Lags from historical buffer (including newly appended predictions)
         lag_1 = recent_history[-1]
@@ -193,10 +267,11 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
         lag_3 = recent_history[-3] if len(recent_history) >= 3 else lag_2
         lag_12 = recent_history[-12] if len(recent_history) >= 12 else lag_1
 
-        # Rolling statistics
-        r_mean_3 = float(np.mean(recent_history[-3:]))
-        r_std_3 = float(np.std(recent_history[-3:])) if len(recent_history) >= 3 else 0.0
-        r_mean_12 = float(np.mean(recent_history[-12:]))
+        # Rolling statistics using NumPy vectorized functions
+        recent_arr = np.array(recent_history, dtype=float)
+        r_mean_3 = float(np.mean(recent_arr[-3:]))
+        r_std_3 = float(np.std(recent_arr[-3:], ddof=1)) if len(recent_arr) >= 3 else 0.0
+        r_mean_12 = float(np.mean(recent_arr[-12:]))
 
         row_dict = {
             "month": curr_month,
@@ -246,6 +321,7 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
         "forecast_12_months": forecast_results,
         "historical_recent": historical_chart_data,
         "total_predicted_annual_rainfall_mm": round(sum(f["predicted_rainfall_mm"] for f in forecast_results), 1),
+        "historical_stats": historical_stats,
         "metrics": {
             "model_name": "Random Forest Regressor (Ensemble)",
             "n_estimators": 150,

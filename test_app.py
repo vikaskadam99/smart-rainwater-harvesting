@@ -41,6 +41,12 @@ class TestRainwaterApp(unittest.TestCase):
         self.assertIn("Pune", regions)
         self.assertIn("Chennai", regions)
         self.assertIn("Concrete / RCC Slab", data["runoff_coefficients"])
+        # Verify Pandas & NumPy historical statistics
+        first_loc = data["locations"][0]
+        self.assertIn("historical_stats", first_loc)
+        self.assertIn("mean_annual_rainfall_mm", first_loc["historical_stats"])
+        self.assertIn("peak_monsoon_month", first_loc["historical_stats"])
+        self.assertGreater(first_loc["historical_stats"]["mean_annual_rainfall_mm"], 100.0)
 
     def test_03_presets_api(self):
         """Verify quick presets are available."""
@@ -108,6 +114,14 @@ class TestRainwaterApp(unittest.TestCase):
         self.assertIn("metrics", ml_meta)
         self.assertIn("feature_importances", ml_meta)
         self.assertIn("r2_score", ml_meta["metrics"])
+
+        # Historical rainfall stats check (Pandas & NumPy)
+        self.assertIn("historical_stats", data)
+        hist_stats = data["historical_stats"]
+        self.assertIn("mean_annual_rainfall_mm", hist_stats)
+        self.assertIn("std_annual_rainfall_mm", hist_stats)
+        self.assertIn("peak_monsoon_month", hist_stats)
+        self.assertGreater(hist_stats["mean_annual_rainfall_mm"], 500.0)
 
     def test_05_simulate_validation_error(self):
         """Verify input validation catches illegal values."""

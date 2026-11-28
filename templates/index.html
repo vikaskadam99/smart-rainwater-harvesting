@@ -68,6 +68,29 @@
                             <option value="" disabled selected>Loading locations...</option>
                         </select>
                         <div class="field-hint" id="locationHint">Historical IMD data 2013-2024</div>
+                        
+                        <!-- Historical Rainfall Stats (Pandas & NumPy) Summary Badge -->
+                        <div class="stats-badge-widget" id="statsBadgeWidget">
+                            <div class="stats-badge-header">
+                                <span class="badge-tag"><i class="fas fa-chart-line"></i> Historical Rainfall Stats (Pandas & NumPy)</span>
+                            </div>
+                            <div class="stats-badge-content">
+                                <div class="stat-item">
+                                    <span class="stat-label">10-Yr Mean:</span>
+                                    <strong class="stat-val" id="stat10YrMean">-- mm</strong>
+                                </div>
+                                <div class="stat-sep">•</div>
+                                <div class="stat-item">
+                                    <span class="stat-label">Peak Month:</span>
+                                    <strong class="stat-val text-primary" id="statPeakMonth">--</strong>
+                                </div>
+                                <div class="stat-sep">•</div>
+                                <div class="stat-item">
+                                    <span class="stat-label">Std Dev (σ):</span>
+                                    <strong class="stat-val" id="stat10YrStd">± -- mm</strong>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Rooftop Catchment Area -->
