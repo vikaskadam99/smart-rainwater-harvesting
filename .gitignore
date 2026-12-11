@@ -1,4 +1,7 @@
-# Python virtual environment
+# Environment files (keep .env private, allow .env.example)
+.env
+.env.*
+!.env.example
 venv/
 env/
 ENV/

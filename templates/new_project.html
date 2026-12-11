@@ -1,0 +1,101 @@
+{% extends "base_project.html" %}
+{% block title %}New Project - AquaHarvest AI{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2><i class="fas fa-plus-circle text-primary"></i> Create New Rainwater Harvesting Project</h2>
+        <span class="header-tip">Enter building parameters, roof material, occupant demand, and storage tank configuration</span>
+    </div>
+
+    <form method="POST" action="/new-project" class="sim-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="project_name">Project / Building Name *</label>
+                <input type="text" id="project_name" name="project_name" class="form-control" required
+                       value="{{ form_data.get('project_name', '') }}" placeholder="e.g., KLECET CSE Block">
+            </div>
+
+            <div class="form-group">
+                <label for="location">Location *</label>
+                <input type="text" id="location" name="location" class="form-control" required
+                       value="{{ form_data.get('location', 'Chikodi, Karnataka') }}" placeholder="e.g., Chikodi, Belagavi">
+            </div>
+
+            <div class="form-group">
+                <label for="roof_area">Rooftop Area (m²) *</label>
+                <input type="number" step="0.1" min="1" id="roof_area" name="roof_area" class="form-control" required
+                       value="{{ form_data.get('roof_area', '250') }}">
+            </div>
+
+            <div class="form-group">
+                <label for="roof_material">Roof Material (Runoff Coefficient) *</label>
+                <select id="roof_material" name="roof_material" class="form-control" required>
+                    {% for mat, coeff in runoff_coeffs.items() %}
+                    <option value="{{ mat }}" {% if form_data.get('roof_material', 'Concrete roof') == mat %}selected{% endif %}>
+                        {{ mat }} (C = {{ '%.2f'|format(coeff) }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="loss_percentage">Collection & First-Flush Loss (%) *</label>
+                <input type="number" step="0.5" min="0" max="50" id="loss_percentage" name="loss_percentage" class="form-control" required
+                       value="{{ form_data.get('loss_percentage', '10') }}">
+                <div class="field-hint">Accounts for first-flush diversion, evaporation, and filter losses (0–50%)</div>
+            </div>
+
+            <div class="form-group">
+                <label for="occupants">Number of Occupants *</label>
+                <input type="number" min="1" id="occupants" name="occupants" class="form-control" required
+                       value="{{ form_data.get('occupants', '10') }}">
+            </div>
+
+            <div class="form-group">
+                <label for="daily_consumption">Daily Water Consumption per Person (Litres) *</label>
+                <input type="number" step="1" min="1" id="daily_consumption" name="daily_consumption" class="form-control" required
+                       value="{{ form_data.get('daily_consumption', '135') }}">
+                <div class="field-hint">Default BIS IS 1172 norm: 135 L/person/day</div>
+            </div>
+
+            <div class="form-group">
+                <label for="tank_capacity">Tank Capacity (Litres) *</label>
+                <input type="number" step="100" min="0" id="tank_capacity" name="tank_capacity" class="form-control" required
+                       value="{{ form_data.get('tank_capacity', '15000') }}">
+            </div>
+
+            <div class="form-group">
+                <label for="initial_tank_level">Initial Tank Water Level (Litres) *</label>
+                <input type="number" step="100" min="0" id="initial_tank_level" name="initial_tank_level" class="form-control" required
+                       value="{{ form_data.get('initial_tank_level', '0') }}">
+            </div>
+
+            <div class="form-group">
+                <label for="dataset_name">Historical Rainfall Dataset *</label>
+                <select id="dataset_name" name="dataset_name" class="form-control" required>
+                    {% if uploaded_datasets %}
+                    <optgroup label="Uploaded Custom CSV Datasets">
+                        {% for ds in uploaded_datasets %}
+                        <option value="{{ ds }}">{{ ds }} (Uploaded CSV)</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% endif %}
+                    <optgroup label="Built-in Regional Datasets">
+                        {% for ds in built_in_datasets %}
+                        <option value="{{ ds }}" {% if form_data.get('dataset_name', 'Belagavi / Chikodi') == ds %}selected{% endif %}>{{ ds }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+                <div class="field-hint">Need custom data? <a href="/upload-rainfall">Upload a Rainfall CSV</a></div>
+            </div>
+        </div>
+
+        <div class="form-actions" style="display:flex; gap:0.75rem;">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> Save & Run Full Analysis</button>
+            <a href="/projects" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

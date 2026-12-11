@@ -1,0 +1,67 @@
+{% extends "base_project.html" %}
+{% block title %}{{ building.building_name }} - Analysis{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-building text-primary"></i> {{ building.building_name }} ({{ building.building_type }})</h2>
+            <span class="header-tip">Roof: {{ params.roof_area_m2 }} m² &bull; Material: {{ params.roof_material }} (C={{ '%.2f'|format(params.runoff_coefficient) }}) &bull; Tank: {{ '{:,.0f}'.format(params.tank_capacity_litres) }} L</span>
+        </div>
+        <a href="/buildings" class="btn btn-sm btn-secondary">&larr; All Buildings</a>
+    </div>
+
+    {% if forecast.warning_message %}
+    <div class="alert-banner alert-warning"><i class="fas fa-triangle-exclamation"></i> {{ forecast.warning_message }}</div>
+    {% endif %}
+
+    <div class="kpi-grid">
+        <div class="kpi-card kpi-harvest"><div class="kpi-body"><span class="kpi-title">Net Harvestable Water</span><h3 class="kpi-value">{{ '{:,.0f}'.format(net_total) }} L</h3><span class="kpi-subtext">Gross: {{ '{:,.0f}'.format(gross_total) }} L</span></div></div>
+        <div class="kpi-card kpi-demand"><div class="kpi-body"><span class="kpi-title">Annual Demand</span><h3 class="kpi-value">{{ '{:,.0f}'.format(annual_demand) }} L</h3><span class="kpi-subtext">Daily: {{ '{:,.0f}'.format(params.daily_demand_litres) }} L/day</span></div></div>
+        <div class="kpi-card kpi-security"><div class="kpi-body"><span class="kpi-title">Rainwater Coverage Ratio</span><h3 class="kpi-value">{{ coverage_pct }}%</h3><span class="kpi-subtext">Net Yield / Demand</span></div></div>
+        <div class="kpi-card kpi-autonomy"><div class="kpi-body"><span class="kpi-title">Days of Availability</span><h3 class="kpi-value">{{ sim.estimated_days_available }} Days</h3><span class="kpi-subtext">Peak: {{ '{:,.0f}'.format(sim.peak_storage_litres) }} L</span></div></div>
+        <div class="kpi-card kpi-overflow"><div class="kpi-body"><span class="kpi-title">Overflow / Backup</span><h3 class="kpi-value">{{ '{:,.0f}'.format(sim.total_overflow_litres) }} L</h3><span class="kpi-subtext">Backup: {{ '{:,.0f}'.format(sim.municipal_backup_litres) }} L</span></div></div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><h2>Monthly Harvesting (Gross vs Net)</h2></div>
+        <div class="chart-box"><canvas id="bHarvest"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>Tank Storage &amp; Overflow Trends</h2></div>
+        <div class="chart-box"><canvas id="bStorage"></canvas></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const trends = {{ sim.monthly_trends | tojson }};
+const mGross = {{ monthly_gross | tojson }};
+const mNet = {{ monthly_net | tojson }};
+new Chart(document.getElementById('bHarvest'), {
+    type: 'bar',
+    data: {
+        labels: trends.map(t => t.month_name),
+        datasets: [
+            { label: 'Gross (L)', data: mGross, backgroundColor: 'rgba(56,189,248,0.7)' },
+            { label: 'Net (L)', data: mNet, backgroundColor: 'rgba(2,132,199,0.9)' }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+new Chart(document.getElementById('bStorage'), {
+    type: 'line',
+    data: {
+        labels: trends.map(t => t.month_name),
+        datasets: [
+            { label: 'Ending Storage (L)', data: trends.map(t => t.ending_storage_litres), borderColor: '#8b5cf6', fill: true, backgroundColor: 'rgba(139,92,246,0.2)' },
+            { label: 'Overflow (L)', data: trends.map(t => t.overflow_litres), borderColor: '#f59e0b' }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+</script>
+{% endblock %}

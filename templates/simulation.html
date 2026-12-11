@@ -1,0 +1,72 @@
+{% extends "base_project.html" %}
+{% block title %}Tank Simulation - {{ project.project_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-database text-purple"></i> Daily & Monthly Tank Water Balance Simulation</h2>
+            <span class="header-tip">{{ project.project_name }} &bull; Capacity: {{ '{:,.0f}'.format(project.tank_capacity) }} L &bull; Initial: {{ '{:,.0f}'.format(project.initial_tank_level) }} L</span>
+        </div>
+        <a href="/results/{{ project.id }}" class="btn btn-sm btn-primary"><i class="fas fa-chart-pie"></i> Full Results</a>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi-card kpi-optimal"><div class="kpi-body"><span class="kpi-title">Peak Storage</span><h3 class="kpi-value">{{ '{:,.0f}'.format(sim.peak_storage_litres) }} L</h3></div></div>
+        <div class="kpi-card kpi-autonomy"><div class="kpi-body"><span class="kpi-title">Est. Days Available</span><h3 class="kpi-value">{{ sim.estimated_days_available }} Days</h3></div></div>
+        <div class="kpi-card kpi-overflow"><div class="kpi-body"><span class="kpi-title">Total Overflow</span><h3 class="kpi-value">{{ '{:,.0f}'.format(sim.total_overflow_litres) }} L</h3></div></div>
+        <div class="kpi-card kpi-demand"><div class="kpi-body"><span class="kpi-title">Municipal Backup Needed</span><h3 class="kpi-value">{{ '{:,.0f}'.format(sim.municipal_backup_litres) }} L</h3><span class="kpi-subtext">{{ sim.shortage_days }} shortage days</span></div></div>
+    </div>
+
+    <h3 style="margin:1rem 0 0.5rem; font-size:1rem;">Monthly Storage Trends</h3>
+    <div class="table-responsive" style="margin-bottom:1.5rem;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Month</th><th>Inflow (L)</th><th>Demand (L)</th><th>Water Used (L)</th>
+                    <th>Overflow (L)</th><th>Unmet Demand (L)</th><th>Ending Storage (L)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in monthly_trends %}
+                <tr>
+                    <td><strong>{{ m.month_name }}</strong></td>
+                    <td>{{ '{:,.1f}'.format(m.inflow_litres) }}</td>
+                    <td>{{ '{:,.1f}'.format(m.demand_litres) }}</td>
+                    <td>{{ '{:,.1f}'.format(m.water_used_litres) }}</td>
+                    <td>{{ '{:,.1f}'.format(m.overflow_litres) }}</td>
+                    <td>{{ '{:,.1f}'.format(m.unmet_demand_litres) }}</td>
+                    <td><strong>{{ '{:,.1f}'.format(m.ending_storage_litres) }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h3 style="margin:1rem 0 0.5rem; font-size:1rem;">Daily Tank Balance Sample (First 60 Days)</h3>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Day</th><th>Inflow (L)</th><th>Available (L)</th><th>Actual Storage (L)</th>
+                    <th>Overflow (L)</th><th>Used (L)</th><th>Ending Storage (L)</th><th>Unmet (L)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in daily_sample %}
+                <tr>
+                    <td>Day {{ d.day }}</td>
+                    <td>{{ d.inflow_litres }}</td>
+                    <td>{{ d.available_litres }}</td>
+                    <td>{{ d.actual_storage_litres }}</td>
+                    <td>{{ d.overflow_litres }}</td>
+                    <td>{{ d.water_used_litres }}</td>
+                    <td><strong>{{ d.ending_storage_litres }}</strong></td>
+                    <td>{{ d.unmet_demand_litres }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

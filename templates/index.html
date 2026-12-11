@@ -29,11 +29,14 @@
                 </div>
             </div>
             <div class="header-badges">
-                <span class="badge badge-ml"><i class="fas fa-brain"></i> ML: RandomForestRegressor</span>
-                <span class="badge badge-norm"><i class="fas fa-book"></i> BIS 15797 / IS 1172 Compliant</span>
-                <button id="btnPrintReport" class="btn btn-outline-light btn-sm" onclick="window.print()">
-                    <i class="fas fa-print"></i> Print Report
-                </button>
+                <a href="/buildings" class="btn btn-outline-light btn-sm"><i class="fas fa-building"></i> Buildings</a>
+                <a href="/projects" class="btn btn-outline-light btn-sm"><i class="fas fa-folder-open"></i> Projects</a>
+                <a href="/upload-rainfall" class="btn btn-outline-light btn-sm"><i class="fas fa-file-csv"></i> Upload CSV</a>
+                <a href="/profile" class="btn btn-outline-light btn-sm"><i class="fas fa-user"></i> {{ current_user.full_name if current_user else 'Profile' }}</a>
+                <form method="POST" action="/logout" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-light btn-sm"><i class="fas fa-right-from-bracket"></i> Sign Out</button>
+                </form>
             </div>
         </div>
     </header>
@@ -97,13 +100,13 @@
                     <div class="form-group">
                         <div class="label-with-value">
                             <label for="roofAreaInput">
-                                <i class="fas fa-vector-square text-info"></i> Rooftop Catchment Area ($A$):
+                                <i class="fas fa-vector-square text-info"></i> Rooftop Catchment Area (A):
                             </label>
                             <span class="val-display" id="roofAreaDisplay">120 m²</span>
                         </div>
                         <div class="range-with-number">
-                            <input type="range" id="roofAreaRange" min="20" max="3000" step="10" value="120" class="form-range">
-                            <input type="number" id="roofAreaInput" min="10" max="50000" step="5" value="120" class="form-control form-control-sm number-input" required>
+                            <input type="range" id="roofAreaRange" min="1" max="50000" step="10" value="120" class="form-range">
+                            <input type="number" id="roofAreaInput" min="1" max="100000" step="any" value="120" class="form-control form-control-sm number-input" required>
                         </div>
                         <div class="field-hint">Effective horizontal catchment area in square metres</div>
                     </div>
@@ -120,8 +123,8 @@
                             <option value="Brick Paved / Terracotta">Brick Paved / Terracotta (C = 0.60)</option>
                         </select>
                         <div class="field-hint d-flex justify-between">
-                            <span>Runoff Coefficient ($C$): <strong id="runoffValDisplay">0.85</strong></span>
-                            <span class="formula-tag">Harvest = $R \times A \times C$</span>
+                            <span>Runoff Coefficient (C): <strong id="runoffValDisplay">0.85</strong></span>
+                            <span class="formula-tag">Harvest = R &times; A &times; C</span>
                         </div>
                     </div>
 
@@ -129,13 +132,13 @@
                     <div class="form-group">
                         <div class="label-with-value">
                             <label for="numUsersInput">
-                                <i class="fas fa-users text-success"></i> Resident Users / Inhabitants ($N$):
+                                <i class="fas fa-users text-success"></i> Resident Users / Inhabitants (N):
                             </label>
                             <span class="val-display" id="numUsersDisplay">4 Persons</span>
                         </div>
                         <div class="range-with-number">
                             <input type="range" id="numUsersRange" min="1" max="300" step="1" value="4" class="form-range">
-                            <input type="number" id="numUsersInput" min="1" max="10000" step="1" value="4" class="form-control form-control-sm number-input" required>
+                            <input type="number" id="numUsersInput" min="1" max="10000" step="any" value="4" class="form-control form-control-sm number-input" required>
                         </div>
                     </div>
 
@@ -143,13 +146,13 @@
                     <div class="form-group">
                         <div class="label-with-value">
                             <label for="dailyReqInput">
-                                <i class="fas fa-faucet-drip text-primary"></i> Daily Water Demand per Person ($D$):
+                                <i class="fas fa-faucet-drip text-primary"></i> Daily Water Demand per Person (D):
                             </label>
                             <span class="val-display" id="dailyReqDisplay">135 L/day</span>
                         </div>
                         <div class="range-with-number">
                             <input type="range" id="dailyReqRange" min="20" max="250" step="5" value="135" class="form-range">
-                            <input type="number" id="dailyReqInput" min="10" max="1000" step="5" value="135" class="form-control form-control-sm number-input" required>
+                            <input type="number" id="dailyReqInput" min="1" max="1000" step="any" value="135" class="form-control form-control-sm number-input" required>
                         </div>
                         <div class="field-hint">BIS standard (IS 1172): 135 L/person/day for urban households</div>
                     </div>
@@ -165,7 +168,7 @@
                         </div>
                         <div class="range-with-number">
                             <input type="range" id="tankCapRange" min="500" max="100000" step="500" value="5000" class="form-range live-slider-input">
-                            <input type="number" id="tankCapInput" min="0" max="1000000" step="250" value="5000" class="form-control form-control-sm number-input" required>
+                            <input type="number" id="tankCapInput" min="0" max="1000000" step="any" value="5000" class="form-control form-control-sm number-input" required>
                         </div>
                         <div class="field-hint d-flex justify-between">
                             <span>Dedicated rainwater storage sump or overhead capacity</span>
@@ -183,7 +186,7 @@
                         </div>
                         <div class="range-with-number">
                             <input type="range" id="tankerCostRange" min="40" max="500" step="10" value="150" class="form-range">
-                            <input type="number" id="tankerCostInput" min="10" max="2500" step="10" value="150" class="form-control form-control-sm number-input" required>
+                            <input type="number" id="tankerCostInput" min="1" max="10000" step="any" value="150" class="form-control form-control-sm number-input" required>
                         </div>
                         <div class="field-hint">Commercial replacement rate (default ₹150 per 1,000 Litres)</div>
                     </div>

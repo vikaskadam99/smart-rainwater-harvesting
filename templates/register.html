@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account - Smart Rainwater Harvesting</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #0369a1 55%, #059669 100%);
+            min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;
+        }
+        .auth-wrapper {
+            max-width: 980px; width: 100%; background: #ffffff; border-radius: 18px;
+            overflow: hidden; display: grid; grid-template-columns: 1fr 1.15fr;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4);
+        }
+        @media (max-width: 820px) { .auth-wrapper { grid-template-columns: 1fr; } .auth-left { display: none; } }
+        .auth-left {
+            background: linear-gradient(160deg, #0f172a 0%, #0284c7 100%);
+            color: #ffffff; padding: 2.5rem; display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .auth-left h1 { font-size: 1.65rem; font-weight: 800; line-height: 1.25; margin-bottom: 1rem; }
+        .auth-left p { color: #bae6fd; font-size: 0.92rem; line-height: 1.6; }
+        .feature-list { list-style: none; margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.85rem; color: #e0f2fe; }
+        .feature-list i { color: #34d399; margin-right: 0.5rem; }
+        .auth-right { padding: 2.25rem; }
+        .auth-right h2 { font-size: 1.4rem; font-weight: 800; color: #0f172a; margin-bottom: 0.25rem; }
+        .auth-sub { font-size: 0.85rem; color: #64748b; margin-bottom: 1.25rem; }
+        .form-group { margin-bottom: 0.95rem; }
+        label { display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.3rem; }
+        .input-wrap { position: relative; }
+        .form-control {
+            width: 100%; padding: 0.62rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px;
+            font-size: 0.88rem; font-family: inherit; outline: none;
+        }
+        .form-control:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2,132,199,0.15); }
+        .toggle-pw { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #64748b; cursor: pointer; }
+        .pw-meter { height: 5px; background: #e2e8f0; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+        .pw-meter-fill { height: 100%; width: 0%; transition: width 0.2s ease, background 0.2s ease; }
+        .btn-primary {
+            width: 100%; padding: 0.75rem; background: linear-gradient(135deg, #0284c7, #059669);
+            color: #ffffff; border: none; border-radius: 8px; font-weight: 700; font-size: 0.92rem; cursor: pointer;
+        }
+        .alert { padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.82rem; margin-bottom: 0.9rem; }
+        .alert-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+        .alert-warning { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .auth-footer { margin-top: 1rem; text-align: center; font-size: 0.84rem; color: #475569; }
+        .auth-footer a { color: #0284c7; font-weight: 700; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="auth-wrapper">
+        <div class="auth-left">
+            <div>
+                <div style="font-size:2rem; color:#38bdf8; margin-bottom:0.75rem;"><i class="fas fa-cloud-showers-water"></i></div>
+                <h1>Smart Rainwater Harvesting &amp; Water Demand Management</h1>
+                <p>Data Analytics &amp; Predictive Modelling platform for sustainable water conservation.</p>
+                <ul class="feature-list">
+                    <li><i class="fas fa-check-circle"></i> Email OTP verified personal workspace</li>
+                    <li><i class="fas fa-check-circle"></i> Multi-building rooftop &amp; tank simulation</li>
+                    <li><i class="fas fa-check-circle"></i> Scikit-learn rainfall forecasting &amp; analytics</li>
+                </ul>
+            </div>
+            <div style="font-size:0.78rem; color:#94a3b8; border-top:1px solid rgba(255,255,255,0.15); padding-top:1rem;">
+                KLE College of Engineering &amp; Technology (KLECET), Chikodi &bull; Dept. of CSE
+            </div>
+        </div>
+        <div class="auth-right">
+            <h2>Create Account</h2>
+            <p class="auth-sub">Register to access your personal rainwater harvesting dashboard</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, msg in messages %}
+                    <div class="alert alert-{{ category }}">{{ msg }}</div>
+                {% endfor %}
+            {% endwith %}
+
+            <form method="POST" action="/register">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input type="text" id="full_name" name="full_name" class="form-control" required value="{{ form_data.get('full_name', '') }}" placeholder="e.g., Vikas V. Kadam">
+                </div>
+                <div class="form-group">
+                    <label for="email">Email Address</label>
+                    <input type="email" id="email" name="email" class="form-control" required value="{{ form_data.get('email', '') }}" placeholder="you@example.com">
+                </div>
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" class="form-control" required value="{{ form_data.get('username', '') }}" placeholder="3-30 chars (letters, digits, _ or .)">
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div class="input-wrap">
+                        <input type="password" id="password" name="password" class="form-control" required placeholder="Min 8 chars with letter & number">
+                        <button type="button" class="toggle-pw" onclick="togglePw('password', this)"><i class="fas fa-eye"></i></button>
+                    </div>
+                    <div class="pw-meter"><div class="pw-meter-fill" id="pwMeterFill"></div></div>
+                </div>
+                <div class="form-group">
+                    <label for="confirm_password">Confirm Password</label>
+                    <div class="input-wrap">
+                        <input type="password" id="confirm_password" name="confirm_password" class="form-control" required placeholder="Re-enter password">
+                        <button type="button" class="toggle-pw" onclick="togglePw('confirm_password', this)"><i class="fas fa-eye"></i></button>
+                    </div>
+                </div>
+                <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                    <input type="checkbox" id="terms" name="terms" required>
+                    <label for="terms" style="margin:0; font-weight:500;">I accept the Terms &amp; Conditions for academic/project use</label>
+                </div>
+                <button type="submit" class="btn-primary"><i class="fas fa-user-plus"></i> Create Account</button>
+            </form>
+            <div class="auth-footer">
+                Already have an account? <a href="/login">Sign In</a>
+            </div>
+        </div>
+    </div>
+    <script>
+        function togglePw(id, btn) {
+            const el = document.getElementById(id);
+            el.type = el.type === 'password' ? 'text' : 'password';
+            btn.querySelector('i').className = el.type === 'password' ? 'fas fa-eye' : 'fas fa-eye-slash';
+        }
+        document.getElementById('password').addEventListener('input', function(e) {
+            const v = e.target.value;
+            let score = 0;
+            if (v.length >= 8) score += 40;
+            if (/[A-Za-z]/.test(v) && /\d/.test(v)) score += 35;
+            if (/[^A-Za-z0-9]/.test(v)) score += 25;
+            const fill = document.getElementById('pwMeterFill');
+            fill.style.width = score + '%';
+            fill.style.background = score >= 75 ? '#10b981' : (score >= 40 ? '#f59e0b' : '#ef4444');
+        });
+    </script>
+</body>
+</html>

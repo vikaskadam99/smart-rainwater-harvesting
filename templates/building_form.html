@@ -1,0 +1,127 @@
+{% extends "base_project.html" %}
+{% block title %}New Building Configuration - AquaHarvest AI{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2><i class="fas fa-plus-circle text-primary"></i> Configure New Building &amp; Rainwater Parameters</h2>
+        <span class="header-tip">Supports sq.ft to sq.m conversion, kilolitre tanks, custom runoff coefficients, and loss factors</span>
+    </div>
+
+    <form method="POST" action="/buildings/new" class="sim-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <h3 style="font-size:1rem; margin:0.5rem 0 0.75rem; color:#0369a1;">Section A: Building Details</h3>
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="building_name">Building Name *</label>
+                <input type="text" id="building_name" name="building_name" class="form-control" required placeholder="e.g., Main Residence, College Hostel">
+            </div>
+            <div class="form-group">
+                <label for="building_type">Building Type</label>
+                <select id="building_type" name="building_type" class="form-control">
+                    {% for bt in building_types %}<option value="{{ bt }}">{{ bt }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label for="city">City</label><input type="text" id="city" name="city" class="form-control" placeholder="e.g., Chikodi"></div>
+            <div class="form-group"><label for="district">District</label><input type="text" id="district" name="district" class="form-control" placeholder="e.g., Belagavi"></div>
+            <div class="form-group"><label for="state">State</label><input type="text" id="state" name="state" class="form-control" placeholder="e.g., Karnataka"></div>
+            <div class="form-group"><label for="pincode">Pincode</label><input type="text" id="pincode" name="pincode" class="form-control" placeholder="591201"></div>
+        </div>
+
+        <h3 style="font-size:1rem; margin:1.25rem 0 0.75rem; color:#0369a1;">Section B: Rooftop Catchment Parameters</h3>
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="roof_area">Rooftop Area *</label>
+                <div style="display:flex; gap:0.5rem;">
+                    <input type="number" step="0.1" min="1" id="roof_area" name="roof_area" class="form-control" required value="200">
+                    <select id="area_unit" name="area_unit" class="form-control" style="max-width:140px;">
+                        <option value="sqm">sq. metres (m²)</option>
+                        <option value="sqft">sq. feet (ft²)</option>
+                    </select>
+                </div>
+                <div class="field-hint" id="areaConvertedHint">Normalized: 200.00 m² (1 ft² = 0.092903 m²)</div>
+            </div>
+            <div class="form-group">
+                <label for="roof_material">Roof Material *</label>
+                <select id="roof_material" name="roof_material" class="form-control">
+                    {% for mat, coeff in roof_coeffs.items() %}
+                    <option value="{{ mat }}" data-coeff="{{ coeff }}">{{ mat }} (Default C = {{ '%.2f'|format(coeff) }})</option>
+                    {% endfor %}
+                </select>
+                <div style="margin-top:0.4rem; display:flex; align-items:center; gap:0.5rem;">
+                    <input type="checkbox" id="custom_coeff_enabled" name="custom_coeff_enabled">
+                    <label for="custom_coeff_enabled" style="margin:0;">Use Custom Runoff Coefficient</label>
+                    <input type="number" step="0.01" min="0.01" max="1" id="custom_runoff_coefficient" name="custom_runoff_coefficient" value="0.85" class="form-control form-control-sm" style="max-width:90px;">
+                </div>
+            </div>
+        </div>
+
+        <h3 style="font-size:1rem; margin:1.25rem 0 0.75rem; color:#0369a1;">Section C: Occupancy &amp; Water Demand</h3>
+        <div class="grid-2">
+            <div class="form-group"><label for="occupants">Number of Occupants *</label><input type="number" min="1" id="occupants" name="occupants" class="form-control" required value="5"></div>
+            <div class="form-group"><label for="daily_per_capita_litres">Daily Per-Capita Consumption (L/day) *</label><input type="number" step="1" min="1" id="daily_per_capita_litres" name="daily_per_capita_litres" class="form-control" required value="135"></div>
+            <div class="form-group">
+                <label for="demand_mode">Demand Mode</label>
+                <select id="demand_mode" name="demand_mode" class="form-control">
+                    <option value="simple">Simple (Occupants &times; Per-Capita)</option>
+                    <option value="advanced">Advanced Usage Breakdown (Litres/day)</option>
+                </select>
+            </div>
+        </div>
+        <div id="advancedDemandBox" class="grid-2" style="display:none; background:#f8fafc; padding:1rem; border-radius:8px; margin-bottom:1rem;">
+            <div class="form-group"><label>Drinking &amp; Cooking (L/day)</label><input type="number" min="0" name="drinking_cooking" class="form-control" value="50"></div>
+            <div class="form-group"><label>Bathing (L/day)</label><input type="number" min="0" name="bathing" class="form-control" value="250"></div>
+            <div class="form-group"><label>Toilet Flushing (L/day)</label><input type="number" min="0" name="toilet_flushing" class="form-control" value="150"></div>
+            <div class="form-group"><label>Washing &amp; Cleaning (L/day)</label><input type="number" min="0" name="washing_cleaning" class="form-control" value="125"></div>
+            <div class="form-group"><label>Gardening (L/day)</label><input type="number" min="0" name="gardening" class="form-control" value="50"></div>
+            <div class="form-group"><label>Other Uses (L/day)</label><input type="number" min="0" name="other_uses" class="form-control" value="50"></div>
+        </div>
+
+        <h3 style="font-size:1rem; margin:1.25rem 0 0.75rem; color:#0369a1;">Section D: Tank Storage &amp; Loss Factors</h3>
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="tank_capacity">Single Tank Capacity *</label>
+                <div style="display:flex; gap:0.5rem;">
+                    <input type="number" step="1" min="1" id="tank_capacity" name="tank_capacity" class="form-control" required value="10000">
+                    <select name="tank_unit" class="form-control" style="max-width:130px;">
+                        <option value="litres">Litres</option>
+                        <option value="kl">Kilolitres (kL)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group"><label for="num_tanks">Number of Tanks</label><input type="number" min="1" id="num_tanks" name="num_tanks" class="form-control" value="1"></div>
+            <div class="form-group"><label for="initial_storage_litres">Initial Tank Storage</label><input type="number" min="0" id="initial_storage_litres" name="initial_storage_litres" class="form-control" value="0"></div>
+            <div class="form-group">
+                <label for="tank_type">Tank Type</label>
+                <select name="tank_type" class="form-control">{% for tt in tank_types %}<option value="{{ tt }}">{{ tt }}</option>{% endfor %}</select>
+            </div>
+            <div class="form-group"><label for="filter_efficiency">Filter Efficiency (%)</label><input type="number" step="1" min="0" max="100" name="filter_efficiency" class="form-control" value="90"></div>
+            <div class="form-group"><label for="first_flush_loss">First-Flush Loss (%)</label><input type="number" step="1" min="0" max="100" name="first_flush_loss" class="form-control" value="10"></div>
+            <div class="form-group"><label for="additional_loss">Additional Collection Loss (%)</label><input type="number" step="1" min="0" max="100" name="additional_loss" class="form-control" value="0"></div>
+            <div class="form-group">
+                <label for="dataset_name">Historical Rainfall Dataset *</label>
+                <select name="dataset_name" class="form-control">
+                    {% for ds in uploaded_datasets %}<option value="{{ ds }}">{{ ds }} (Uploaded)</option>{% endfor %}
+                    {% for ds in built_in_datasets %}<option value="{{ ds }}" {% if ds == 'Belagavi / Chikodi' %}selected{% endif %}>{{ ds }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="margin-top:1rem;"><i class="fas fa-save"></i> Save Building &amp; Run Prediction</button>
+    </form>
+</div>
+<script>
+    function updateAreaHint() {
+        const val = parseFloat(document.getElementById('roof_area').value) || 0;
+        const unit = document.getElementById('area_unit').value;
+        const sqm = unit === 'sqft' ? val * 0.092903 : val;
+        document.getElementById('areaConvertedHint').textContent = `Normalized: ${sqm.toFixed(2)} m² (1 ft² = 0.092903 m²)`;
+    }
+    document.getElementById('roof_area').addEventListener('input', updateAreaHint);
+    document.getElementById('area_unit').addEventListener('change', updateAreaHint);
+    document.getElementById('demand_mode').addEventListener('change', (e) => {
+        document.getElementById('advancedDemandBox').style.display = e.target.value === 'advanced' ? 'grid' : 'none';
+    });
+</script>
+{% endblock %}

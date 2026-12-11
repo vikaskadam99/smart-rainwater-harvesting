@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Step 1: Verify Email OTP - Smart Rainwater Harvesting</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #0284c7 65%, #059669 100%);
+            min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.25rem;
+        }
+        .card {
+            max-width: 480px; width: 100%; background: #ffffff; border-radius: 18px;
+            padding: 2rem; box-shadow: 0 20px 40px rgba(0,0,0,0.32);
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+        .stepper { display: flex; justify-content: space-between; gap: 0.4rem; margin-bottom: 1.4rem; font-size: 0.72rem; font-weight: 700; }
+        .step { flex: 1; text-align: center; padding: 0.4rem 0.25rem; border-radius: 8px; background: #f1f5f9; color: #64748b; }
+        .step.active { background: #e0f2fe; color: #0284c7; border: 1px solid #38bdf8; }
+        h2 { font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-bottom: 0.35rem; }
+        .sub { font-size: 0.85rem; color: #64748b; margin-bottom: 1.25rem; }
+        .otp-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.5rem; margin: 0.5rem 0; }
+        .otp-box {
+            width: 100%; height: 54px; font-family: 'JetBrains Mono', monospace; font-size: 1.5rem;
+            text-align: center; border: 2px solid #cbd5e1; border-radius: 10px; outline: none;
+            transition: border-color 0.15s ease, transform 0.15s ease;
+        }
+        .otp-box:focus { border-color: #0284c7; transform: translateY(-1px); }
+        .btn {
+            width: 100%; padding: 0.78rem; border: none; border-radius: 10px; font-weight: 700;
+            cursor: pointer; margin-top: 1rem; transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .btn:active { transform: scale(0.99); }
+        .btn-primary { background: linear-gradient(135deg, #0284c7, #059669); color: #ffffff; }
+        .btn-secondary { background: #f1f5f9; color: #334155; margin-top: 0.65rem; }
+        .btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+        .alert { padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.82rem; margin-bottom: 1rem; }
+        .alert-danger { background: #fee2e2; color: #991b1b; }
+        .alert-success { background: #d1fae5; color: #065f46; }
+        .alert-warning { background: #fef3c7; color: #92400e; }
+        .alert-info { background: #e0f2fe; color: #075985; }
+        .timer { font-size: 0.8rem; color: #475569; text-align: center; margin-top: 0.75rem; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="stepper">
+            <div class="step active">1. Email OTP</div>
+            <div class="step">2. Data Entry</div>
+            <div class="step">3. Analytics</div>
+        </div>
+        <div style="font-size:1.75rem; color:#0284c7; margin-bottom:0.4rem;"><i class="fas fa-envelope-circle-check"></i></div>
+        <h2>Verify Your Email</h2>
+        <p class="sub">Enter the 6-digit verification code sent to <strong>{{ masked_email }}</strong></p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, msg in messages %}
+                <div class="alert alert-{{ category }}">{{ msg }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST" action="/verify-email" id="otpForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="otp" id="otpHidden" value="">
+            <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.35rem;">6-Digit OTP Code (supports paste)</label>
+            <div class="otp-boxes" id="otpBoxes">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 1" autocomplete="one-time-code">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 2">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 3">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 4">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 5">
+                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+            </div>
+            <div class="timer">OTP expires in <strong id="expiryTimer">10:00</strong></div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-check-circle"></i> Verify Email &amp; Unlock Step 2</button>
+        </form>
+
+        <form method="POST" action="/resend-otp">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="purpose" value="registration">
+            <input type="hidden" name="email" value="{{ email }}">
+            <button type="submit" id="resendBtn" class="btn btn-secondary" disabled>Resend OTP (<span id="cooldownSec">60</span>s)</button>
+        </form>
+
+        <div style="text-align:center; margin-top:1rem; font-size:0.82rem;">
+            <a href="/register" style="color:#0284c7; text-decoration:none; font-weight:600;">&larr; Back to Registration</a>
+        </div>
+    </div>
+    <script>
+        const boxes = Array.from(document.querySelectorAll('.otp-box'));
+        const hiddenOtp = document.getElementById('otpHidden');
+
+        function syncHidden() {
+            hiddenOtp.value = boxes.map(b => b.value).join('');
+        }
+
+        boxes.forEach((box, idx) => {
+            box.addEventListener('input', (e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                if (digits.length > 1) {
+                    digits.slice(0, 6).split('').forEach((d, i) => { if (boxes[i]) boxes[i].value = d; });
+                    boxes[Math.min(5, digits.length - 1)].focus();
+                } else {
+                    e.target.value = digits;
+                    if (digits && idx < 5) boxes[idx + 1].focus();
+                }
+                syncHidden();
+            });
+            box.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && !box.value && idx > 0) {
+                    boxes[idx - 1].focus();
+                }
+            });
+            box.addEventListener('paste', (e) => {
+                const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+                if (pasted) {
+                    e.preventDefault();
+                    pasted.split('').forEach((d, i) => { if (boxes[i]) boxes[i].value = d; });
+                    boxes[Math.min(5, pasted.length - 1)].focus();
+                    syncHidden();
+                }
+            });
+        });
+
+        document.getElementById('otpForm').addEventListener('submit', syncHidden);
+
+        let expSec = 600;
+        setInterval(() => {
+            if (expSec > 0) expSec--;
+            const m = String(Math.floor(expSec / 60)).padStart(2, '0');
+            const s = String(expSec % 60).padStart(2, '0');
+            document.getElementById('expiryTimer').textContent = `${m}:${s}`;
+        }, 1000);
+
+        let cd = 60;
+        const resendBtn = document.getElementById('resendBtn');
+        const cdSpan = document.getElementById('cooldownSec');
+        const cdInterval = setInterval(() => {
+            cd--;
+            if (cd <= 0) {
+                clearInterval(cdInterval);
+                resendBtn.disabled = false;
+                resendBtn.textContent = 'Resend OTP';
+            } else {
+                cdSpan.textContent = cd;
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

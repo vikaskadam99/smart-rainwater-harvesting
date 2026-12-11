@@ -15,7 +15,7 @@ RUNOFF_COEFFICIENTS = {
     "Concrete / RCC Slab": 0.85,
     "Galvanized Metal Sheet": 0.90,
     "Clay / Concrete Tiles": 0.75,
-    "Brick Paved / Terracotta": 0.60
+    "Brick Paved / Terracotta": 0.65
 }
 
 # Standard days in month for non-leap and regular simulation year
@@ -125,18 +125,23 @@ def generate_recommendations(
 
     # 1. Tank Sizing Advisory
     capacity_ratio = tank_capacity / max(1.0, optimal_tank)
-    if capacity_ratio < 0.65:
+    if overflow > 0 or tank_capacity < optimal_tank:
+        projected_security = min(100.0, security_pct + min(25.0, (overflow / max(1.0, demand)) * 100.0))
+        security_gain = max(0.0, round(projected_security - security_pct, 1))
+        extra_needed = max(0, int(optimal_tank - tank_capacity))
         recs.append({
             "category": "Storage Tank Sizing",
             "type": "warning",
             "icon": "fas fa-exclamation-triangle",
-            "title": "Existing Storage Tank is Under-Sized",
-            "summary": f"Your current tank capacity ({int(tank_capacity):,} L) captures only a fraction of peak monsoon downpours.",
+            "title": "Storage Tank Upgrade Recommended" if tank_capacity < optimal_tank else "Monsoon Spill Overflow Detected",
+            "summary": (
+                f"Current tank ({int(tank_capacity):,} L) vs. mass-curve optimal ({int(optimal_tank):,} L): "
+                f"{int(overflow):,} L ({overflow_pct:.1f}% of harvest) spills as overflow."
+            ),
             "details": (
-                f"Based on hydrological mass balance, an optimal capacity of {int(optimal_tank):,} L is recommended. "
-                f"Currently, {int(overflow):,} L ({overflow_pct:.1f}% of harvested rainfall) is spilling as unused overflow. "
-                f"Upgrading your storage or connecting a secondary modular tank of {int(optimal_tank - tank_capacity):,} L "
-                f"can raise your water security from {security_pct:.1f}% up to {min(98.0, security_pct + 25):.1f}%."
+                f"Based on hydrological mass-curve analysis, an optimal tank capacity of {int(optimal_tank):,} L is recommended. "
+                f"{'Adding ' + f'{extra_needed:,} L of modular storage ' if extra_needed > 0 else 'Routing excess spill or expanding storage '} "
+                f"can raise rainwater security by +{security_gain:.1f}% (from {security_pct:.1f}% to {projected_security:.1f}%)."
             ),
             "priority": "High"
         })
@@ -205,17 +210,22 @@ def generate_recommendations(
     deficit_months = [row["month_name"] for row in monthly_rows if row["deficit_L"] > 0]
 
     if deficit > 0:
+        greywater_saving = int(num_users * daily_requirement * 0.35 * 365)
+        aerator_saving = int(num_users * max(0.0, daily_requirement - 90.0) * 365)
         recs.append({
             "category": "Water Demand Management",
             "type": "warning",
             "icon": "fas fa-tint-slash",
-            "title": f"Dry-Season Deficit Mitigation ({len(deficit_months)} Months: {', '.join(deficit_months[:4])}...)",
-            "summary": f"Total annual deficit of {int(deficit):,} L must be managed via conservation and supplementary sources.",
+            "title": f"Dry-Season Deficit Mitigation ({len(deficit_months)} Shortage Months)",
+            "summary": (
+                f"Shortage months: {', '.join(deficit_months)}. "
+                f"Total annual deficit of {int(deficit):,} L requires demand-side conservation."
+            ),
             "details": (
-                f"1. Greywater Recycling: Recycled greywater from baths and washbasins for toilet flushing and gardening "
-                f"can reduce daily demand by 35% (saving ~{int(num_users * daily_requirement * 0.35 * 365):,} L/year).\n"
-                f"2. Low-Flow Aerators: Installing 6 L/min tap aerators and dual-flush cisterns reduces domestic baseline "
-                f"from 135 L/capita to ~90 L/capita, eliminating up to 50% of the dry-period shortfall."
+                f"1. Greywater Recycling: Reusing treated bath/washbasin water for flushing and landscaping reduces demand by 35%, "
+                f"saving ~{greywater_saving:,} L/year.\n"
+                f"2. Low-Flow Aerators & Dual-Flush: Installing 6 L/min aerators lowers per-capita baseline toward ~90 L/day"
+                f"{f' (saving ~{aerator_saving:,} L/year)' if aerator_saving > 0 else ''}, cutting dry-season deficit."
             ),
             "priority": "High"
         })
@@ -234,16 +244,18 @@ def generate_recommendations(
         })
 
     # 4. Filtration & Water Quality Assurance
+    first_flush_L = round(roof_area * 1.5, 1)
     recs.append({
         "category": "Filtration & Quality",
         "type": "info",
         "icon": "fas fa-filter",
         "title": "First-Flush Diverter & Multi-Stage Filtration Protocol",
-        "summary": "Implement first-flush diverter (1-2 mm initial rainfall bypass) and secondary filtration.",
+        "summary": f"Bypass {first_flush_L:,.1f} L per rainfall event ({int(roof_area):,} m² × 1.5 mm) before tank storage.",
         "details": (
-            "1. First-Flush Separation: Discard the first 1.5 mm of rain in each event to remove bird droppings, airborne dust, and tree leaves.\n"
-            "2. Dual-Stage Filter: Install a stainless-steel 100-micron mesh filter followed by a slow sand/activated carbon filter before tank inlet.\n"
-            "3. Disinfection: Add food-grade chlorine tablets (0.5 to 1.0 mg/L) or an inline UV purifier for secondary non-potable or domestic use."
+            f"1. First-Flush Separation: Size your diverter chamber to discard {first_flush_L:,.1f} L (rooftop area {roof_area:,.1f} m² × 1.5 mm) "
+            f"of initial runoff per storm to flush away dust, leaves, and bird droppings.\n"
+            f"2. Dual-Stage Filter: Install a 100-micron stainless-steel mesh screen followed by a sand-gravel-activated carbon filter.\n"
+            f"3. Disinfection: Maintain 0.5–1.0 mg/L food-grade chlorination or inline UV treatment for safe domestic reuse."
         ),
         "priority": "Medium"
     })
@@ -318,6 +330,13 @@ def run_simulation(
         total_deficit += deficit
         total_supplied += supplied
 
+        if deficit > 0:
+            period_status = "Shortage / Deficit Period"
+        elif harvested > demand:
+            period_status = "Surplus Period"
+        else:
+            period_status = "Balanced"
+
         monthly_results.append({
             "month_index": i + 1,
             "month_name": month_name,
@@ -329,7 +348,8 @@ def run_simulation(
             "supplied_L": round(supplied, 1),
             "deficit_L": round(deficit, 1),
             "overflow_L": round(overflow, 1),
-            "final_storage_L": round(end_storage, 1)
+            "final_storage_L": round(end_storage, 1),
+            "period_status": period_status,
         })
 
     net_balance = total_harvest - total_demand

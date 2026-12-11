@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}KLECET Chikodi - Smart Rainwater Harvesting{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .top-nav-links { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .nav-pill {
+            color: #cbd5e1; text-decoration: none; font-size: 0.82rem; font-weight: 600;
+            padding: 0.42rem 0.85rem; border-radius: 9999px; transition: all 0.15s ease;
+            border: 1px solid rgba(255,255,255,0.12); display: inline-flex; align-items: center; gap: 0.4rem;
+        }
+        .nav-pill:hover, .nav-pill.active { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+        .alert-banner {
+            padding: 0.85rem 1.15rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.88rem;
+            display: flex; align-items: center; gap: 0.6rem; font-weight: 500;
+        }
+        .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+        .alert-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .alert-warning { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .page-container { max-width: 1400px; margin: 1.5rem auto; padding: 0 1.5rem; }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.25rem; }
+        .chart-box { position: relative; height: 310px; width: 100%; }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-container">
+            <div class="brand">
+                <div class="brand-icon"><i class="fas fa-cloud-showers-water"></i></div>
+                <div class="brand-text">
+                    <h1>AquaHarvest <span>AI</span></h1>
+                    <p>KLE College of Engineering & Technology (KLECET), Chikodi &bull; Dept. of CSE</p>
+                </div>
+            </div>
+            <nav class="top-nav-links">
+                <a href="/data-entry" class="nav-pill"><i class="fas fa-sliders"></i> Data Entry</a>
+                <a href="/results" class="nav-pill"><i class="fas fa-chart-column"></i> Results</a>
+                <a href="/buildings" class="nav-pill"><i class="fas fa-building"></i> Buildings</a>
+                <a href="/projects" class="nav-pill"><i class="fas fa-folder-open"></i> Projects</a>
+                <a href="/upload-rainfall" class="nav-pill"><i class="fas fa-file-csv"></i> Upload CSV</a>
+                <a href="/profile" class="nav-pill"><i class="fas fa-user"></i> Profile</a>
+                {% if current_user %}
+                <form method="POST" action="/logout" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="nav-pill" style="background:rgba(239,68,68,0.2); border-color:rgba(239,68,68,0.4); cursor:pointer;">
+                        <i class="fas fa-right-from-bracket"></i> Sign Out
+                    </button>
+                </form>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="page-container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, msg in messages %}
+                    <div class="alert-banner alert-{{ category }}">
+                        <i class="fas fa-circle-info"></i>
+                        <span>{{ msg }}</span>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="app-footer">
+        <div class="footer-container">
+            <p><strong>Smart Rainwater Harvesting and Water Demand Management System</strong> &bull; KLECET Chikodi (Dept. of CSE)</p>
+            <p class="footer-sub">Python, Flask, SQLite, Pandas, NumPy, Scikit-learn, Matplotlib & Chart.js</p>
+        </div>
+    </footer>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

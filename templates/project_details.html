@@ -1,0 +1,54 @@
+{% extends "base_project.html" %}
+{% block title %}{{ project.project_name }} - Project Details{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-building text-primary"></i> {{ project.project_name }}</h2>
+            <span class="header-tip">{{ project.location }} &bull; Dataset: {{ project.dataset_name }}</span>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <a href="/calculate/{{ project.id }}" class="btn btn-sm btn-primary"><i class="fas fa-calculator"></i> Recalculate</a>
+            <a href="/forecast/{{ project.id }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-cloud-rain"></i> Forecast</a>
+            <a href="/simulation/{{ project.id }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-database"></i> Tank Simulation</a>
+            <a href="/results/{{ project.id }}" class="btn btn-sm btn-secondary"><i class="fas fa-chart-bar"></i> Full Results</a>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div>
+            <h3 style="margin-bottom:0.75rem; font-size:1rem;">Catchment & Demand Parameters</h3>
+            <table class="data-table">
+                <tbody>
+                    <tr><td><strong>Rooftop Area</strong></td><td>{{ project.roof_area }} m²</td></tr>
+                    <tr><td><strong>Roof Material</strong></td><td>{{ project.roof_material }} (C = {{ '%.2f'|format(project.runoff_coefficient) }})</td></tr>
+                    <tr><td><strong>Collection Loss %</strong></td><td>{{ project.loss_percentage }}%</td></tr>
+                    <tr><td><strong>Occupants</strong></td><td>{{ project.occupants }} persons</td></tr>
+                    <tr><td><strong>Per-Capita Demand</strong></td><td>{{ project.daily_consumption }} L/day</td></tr>
+                    <tr><td><strong>Tank Capacity</strong></td><td>{{ '{:,.0f}'.format(project.tank_capacity) }} L</td></tr>
+                    <tr><td><strong>Initial Tank Level</strong></td><td>{{ '{:,.0f}'.format(project.initial_tank_level) }} L</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div>
+            <h3 style="margin-bottom:0.75rem; font-size:1rem;">Computed Summary</h3>
+            {% if harvest and sim %}
+            <table class="data-table">
+                <tbody>
+                    <tr><td><strong>Total Forecast Rainfall</strong></td><td>{{ harvest.total_rainfall_mm }} mm</td></tr>
+                    <tr><td><strong>Gross Harvest Potential</strong></td><td>{{ '{:,.0f}'.format(harvest.gross_harvest_litres) }} L</td></tr>
+                    <tr><td><strong>Net Harvestable Water</strong></td><td>{{ '{:,.0f}'.format(harvest.net_harvest_litres) }} L</td></tr>
+                    <tr><td><strong>Daily / Annual Demand</strong></td><td>{{ '{:,.0f}'.format(harvest.daily_demand_litres) }} L/day &bull; {{ '{:,.0f}'.format(harvest.annual_demand_litres) }} L/yr</td></tr>
+                    <tr><td><strong>Peak Tank Storage</strong></td><td>{{ '{:,.0f}'.format(sim.peak_storage_litres) }} L ({{ sim.estimated_days_available }} days autonomy)</td></tr>
+                    <tr><td><strong>Total Overflow / Municipal Backup</strong></td><td>{{ '{:,.0f}'.format(sim.total_overflow_litres) }} L / {{ '{:,.0f}'.format(sim.municipal_backup_litres) }} L</td></tr>
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted">Click "Recalculate" above to generate results.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

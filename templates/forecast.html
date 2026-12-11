@@ -1,0 +1,49 @@
+{% extends "base_project.html" %}
+{% block title %}Rainfall Forecast - {{ project.project_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-cloud-sun-rain text-primary"></i> Rainfall Prediction & Model Evaluation</h2>
+            <span class="header-tip">{{ project.project_name }} &bull; Model: {{ forecast.model_used }}</span>
+        </div>
+        <a href="/results/{{ project.id }}" class="btn btn-sm btn-primary"><i class="fas fa-chart-pie"></i> Full Results</a>
+    </div>
+
+    {% if forecast.warning_message %}
+    <div class="alert-banner alert-warning">
+        <i class="fas fa-triangle-exclamation"></i>
+        <span>{{ forecast.warning_message }}</span>
+    </div>
+    {% endif %}
+
+    {% if not forecast.is_baseline_fallback %}
+    <div class="kpi-grid" style="margin-bottom:1.25rem;">
+        <div class="kpi-card kpi-harvest"><div class="kpi-body"><span class="kpi-title">MAE</span><h3 class="kpi-value">{{ forecast.mae }} mm</h3></div></div>
+        <div class="kpi-card kpi-demand"><div class="kpi-body"><span class="kpi-title">RMSE</span><h3 class="kpi-value">{{ forecast.rmse }} mm</h3></div></div>
+        <div class="kpi-card kpi-security"><div class="kpi-body"><span class="kpi-title">R² Score</span><h3 class="kpi-value">{{ forecast.r2 }}</h3></div></div>
+    </div>
+    {% endif %}
+
+    {% if forecast.eval_plot_path %}
+    <div style="margin-bottom:1.5rem; text-align:center;">
+        <h3 style="font-size:0.95rem; margin-bottom:0.5rem;">Matplotlib Chronological Evaluation (Actual vs. Predicted & Residuals)</h3>
+        <img src="{{ forecast.eval_plot_path }}" alt="Matplotlib Model Evaluation Plot" style="max-width:100%; border-radius:10px; border:1px solid #e2e8f0;">
+    </div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr><th>Forecast Month</th><th>Predicted Rainfall (mm)</th></tr>
+            </thead>
+            <tbody>
+                {% for f in forecast_data %}
+                <tr><td><strong>{{ f.label }}</strong> ({{ f.month_name }})</td><td>{{ f.predicted_rainfall_mm }} mm</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -22,12 +22,14 @@ class TestRainwaterApp(unittest.TestCase):
             init_db()
 
     def test_01_index_page(self):
-        """Verify the main UI page renders correctly."""
-        res = self.client.get("/")
-        self.assertEqual(res.status_code, 200)
-        self.assertIn(b"AquaHarvest", res.data)
-        self.assertIn(b"Smart Rainwater Harvesting", res.data)
-        self.assertIn(b"chartSupplyDemandCanvas", res.data)
+        """Verify unauthenticated access redirects to login, and login page renders."""
+        res = self.client.get("/", follow_redirects=False)
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/login", res.location)
+
+        res_login = self.client.get("/login")
+        self.assertEqual(res_login.status_code, 200)
+        self.assertIn(b"Sign In", res_login.data)
 
     def test_02_locations_api(self):
         """Verify the locations API returns preloaded Indian regions."""

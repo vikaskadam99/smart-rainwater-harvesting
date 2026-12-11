@@ -1,0 +1,55 @@
+{% extends "base_project.html" %}
+{% block title %}My Buildings - AquaHarvest AI{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-building text-primary"></i> Building &amp; Property Configurations</h2>
+            <span class="header-tip">Manage multiple buildings (Home, Hostel, Academic Block, Office)</span>
+        </div>
+        <a href="/buildings/new" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> Add New Building</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Building Name</th>
+                    <th>Type</th>
+                    <th>Location</th>
+                    <th>Roof Area</th>
+                    <th>Material (C)</th>
+                    <th>Daily Demand</th>
+                    <th>Tank Capacity</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if buildings %}
+                    {% for b in buildings %}
+                    <tr>
+                        <td><strong>{{ b.building_name }}</strong><br><small class="text-muted">{{ b.dataset_name }}</small></td>
+                        <td>{{ b.building_type }}</td>
+                        <td>{{ b.city or b.district or b.state or '-' }}</td>
+                        <td>{{ b.roof_area_m2 }} m²</td>
+                        <td>{{ b.roof_material }} ({{ '%.2f'|format(b.runoff_coefficient) }})</td>
+                        <td>{{ '{:,.0f}'.format(b.daily_demand_litres) }} L/day</td>
+                        <td>{{ '{:,.0f}'.format(b.tank_capacity_litres) }} L</td>
+                        <td style="display:flex; gap:0.4rem;">
+                            <a href="/buildings/{{ b.id }}" class="btn btn-sm btn-primary"><i class="fas fa-chart-line"></i> Analyze</a>
+                            <form method="POST" action="/buildings/{{ b.id }}/delete" onsubmit="return confirm('Delete this building?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-secondary text-danger"><i class="fas fa-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">No buildings configured yet. <a href="/buildings/new">Add your first building</a>.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

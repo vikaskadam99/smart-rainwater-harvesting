@@ -1,0 +1,270 @@
+{% extends "base_project.html" %}
+{% block title %}Data Entry - Smart Rainwater Harvesting{% endblock %}
+
+{% block content %}
+<!-- Step Indicator -->
+<div class="card" style="padding:0.9rem 1.25rem; margin-bottom:1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+    <div style="display:flex; align-items:center; gap:0.75rem; font-size:0.85rem;">
+        <span class="badge badge-norm"><i class="fas fa-check"></i> 1. Signed In</span>
+        <span style="color:#94a3b8;">&rarr;</span>
+        <span class="badge" style="background:#0284c7; color:#fff;"><i class="fas fa-sliders"></i> 2. Enter Parameters</span>
+        <span style="color:#94a3b8;">&rarr;</span>
+        <span class="badge badge-secondary"><i class="fas fa-chart-column"></i> 3. View Results &amp; Graphs</span>
+    </div>
+    <span class="header-tip" style="margin:0;">Complete your catchment &amp; demand parameters to generate ML predictions and water balance results</span>
+</div>
+
+<!-- Quick Presets Bar -->
+<section class="presets-section">
+    <div class="section-title-sm">
+        <i class="fas fa-bolt"></i> <strong>Quick Presets:</strong> Auto-fill parameters for common building types
+    </div>
+    <div class="presets-grid" id="presetsContainer">
+        {% for preset in presets %}
+        <button type="button" class="preset-btn" onclick='applyDataEntryPreset({{ preset | tojson }})'>
+            <div class="preset-icon"><i class="{{ preset.icon }}"></i></div>
+            <div class="preset-info">
+                <h4>{{ preset.name }}</h4>
+                <p>{{ preset.description }}</p>
+            </div>
+        </button>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- Dedicated Data Entry Form (No Charts or Results) -->
+<div class="card" style="max-width:920px; margin:0 auto;">
+    <div class="card-header">
+        <h2><i class="fas fa-sliders text-primary"></i> Step 2: Rainwater Harvesting System Parameters</h2>
+        <span class="header-tip">Enter location, rooftop catchment, occupant demand, and storage tank capacity</span>
+    </div>
+
+    <form method="POST" action="/data-entry" id="dataEntryForm" class="sim-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="grid-2">
+            <!-- Target Region -->
+            <div class="form-group">
+                <label for="locationSelect"><i class="fas fa-map-marker-alt text-primary"></i> Target Region / District *</label>
+                <select id="locationSelect" name="location" class="form-control" required>
+                    {% for loc in locations %}
+                    <option value="{{ loc.region }}"
+                            data-mean="{{ loc.historical_stats.mean_annual_rainfall_mm }}"
+                            data-std="{{ loc.historical_stats.std_annual_rainfall_mm }}"
+                            data-peak="{{ loc.historical_stats.peak_monsoon_month_short }} ({{ '%.0f'|format(loc.historical_stats.peak_monsoon_mean_mm) }} mm)"
+                            {% if last_inputs.get('location', 'Belagavi / Chikodi') == loc.region %}selected{% endif %}>
+                        {{ loc.region }} ({{ loc.state }}) - Avg: {{ loc.avg_annual_rainfall_mm }} mm
+                    </option>
+                    {% endfor %}
+                </select>
+                <div class="stats-badge-widget" id="statsBadgeWidget">
+                    <div class="stats-badge-header">
+                        <span class="badge-tag"><i class="fas fa-chart-line"></i> Historical Rainfall Stats (Pandas &amp; NumPy)</span>
+                    </div>
+                    <div class="stats-badge-content">
+                        <div class="stat-item"><span class="stat-label">10-Yr Mean:</span> <strong class="stat-val" id="stat10YrMean">-- mm</strong></div>
+                        <div class="stat-sep">&bull;</div>
+                        <div class="stat-item"><span class="stat-label">Peak Month:</span> <strong class="stat-val text-primary" id="statPeakMonth">--</strong></div>
+                        <div class="stat-sep">&bull;</div>
+                        <div class="stat-item"><span class="stat-label">Std Dev (&sigma;):</span> <strong class="stat-val" id="stat10YrStd">&plusmn; -- mm</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scenario Name -->
+            <div class="form-group">
+                <label for="scenarioNameInput"><i class="fas fa-tag text-muted"></i> Scenario / Building Name (Optional)</label>
+                <input type="text" id="scenarioNameInput" name="scenario_name" class="form-control"
+                       value="{{ last_inputs.get('scenario_name', '') }}" placeholder="e.g., Monsoon Expansion Plan">
+                <div class="field-hint">Helps identify this run in your simulation history</div>
+            </div>
+
+            <!-- Rooftop Catchment Area -->
+            <div class="form-group">
+                <div class="label-with-value">
+                    <label for="roofAreaInput"><i class="fas fa-vector-square text-info"></i> Rooftop Area (m²) *</label>
+                    <span class="val-display" id="roofAreaDisplay">{{ last_inputs.get('roof_area', 120) }} m²</span>
+                </div>
+                <div class="range-with-number">
+                    <input type="range" id="roofAreaRange" min="1" max="50000" step="10" value="{{ last_inputs.get('roof_area', 120) }}" class="form-range">
+                    <input type="number" id="roofAreaInput" name="roof_area" min="1" max="100000" step="any" value="{{ last_inputs.get('roof_area', 120) }}" class="form-control form-control-sm number-input" required>
+                </div>
+            </div>
+
+            <!-- Roof Material -->
+            <div class="form-group">
+                <label for="roofMaterialSelect"><i class="fas fa-layer-group text-warning"></i> Roof Catchment Material *</label>
+                <select id="roofMaterialSelect" name="roof_material" class="form-control" required>
+                    {% for mat, coeff in runoff_coeffs.items() %}
+                    <option value="{{ mat }}" data-coeff="{{ coeff }}" {% if last_inputs.get('roof_material', 'Concrete / RCC Slab') == mat %}selected{% endif %}>
+                        {{ mat }} (C = {{ '%.2f'|format(coeff) }})
+                    </option>
+                    {% endfor %}
+                </select>
+                <div class="field-hint">Runoff Coefficient (C): <strong id="runoffValDisplay">0.85</strong></div>
+            </div>
+
+            <!-- Number of Users -->
+            <div class="form-group">
+                <div class="label-with-value">
+                    <label for="numUsersInput"><i class="fas fa-users text-success"></i> Number of Users / Occupants *</label>
+                    <span class="val-display" id="numUsersDisplay">{{ last_inputs.get('num_users', 4) }} Persons</span>
+                </div>
+                <div class="range-with-number">
+                    <input type="range" id="numUsersRange" min="1" max="300" step="1" value="{{ last_inputs.get('num_users', 4) }}" class="form-range">
+                    <input type="number" id="numUsersInput" name="num_users" min="1" max="10000" step="any" value="{{ last_inputs.get('num_users', 4) }}" class="form-control form-control-sm number-input" required>
+                </div>
+            </div>
+
+            <!-- Daily Requirement Per Person -->
+            <div class="form-group">
+                <div class="label-with-value">
+                    <label for="dailyReqInput"><i class="fas fa-faucet-drip text-primary"></i> Daily Water Demand / Person *</label>
+                    <span class="val-display" id="dailyReqDisplay">{{ last_inputs.get('daily_requirement', 135) }} L/day</span>
+                </div>
+                <div class="range-with-number">
+                    <input type="range" id="dailyReqRange" min="20" max="250" step="5" value="{{ last_inputs.get('daily_requirement', 135) }}" class="form-range">
+                    <input type="number" id="dailyReqInput" name="daily_requirement" min="1" max="1000" step="any" value="{{ last_inputs.get('daily_requirement', 135) }}" class="form-control form-control-sm number-input" required>
+                </div>
+                <div class="field-hint">BIS IS 1172 standard: 135 L/person/day</div>
+            </div>
+
+            <!-- Storage Tank Capacity -->
+            <div class="form-group">
+                <div class="label-with-value">
+                    <label for="tankCapInput"><i class="fas fa-database text-purple"></i> Storage Tank Capacity (Litres) *</label>
+                    <span class="val-display" id="tankCapDisplay">{{ '{:,.0f}'.format(last_inputs.get('tank_capacity', 5000)|float) }} Litres</span>
+                </div>
+                <div class="range-with-number">
+                    <input type="range" id="tankCapRange" min="500" max="100000" step="500" value="{{ last_inputs.get('tank_capacity', 5000) }}" class="form-range">
+                    <input type="number" id="tankCapInput" name="tank_capacity" min="0" max="1000000" step="any" value="{{ last_inputs.get('tank_capacity', 5000) }}" class="form-control form-control-sm number-input" required>
+                </div>
+            </div>
+
+            <!-- Water Tanker Cost -->
+            <div class="form-group">
+                <div class="label-with-value">
+                    <label for="tankerCostInput"><i class="fas fa-truck-droplet text-warning"></i> Water Tanker Cost (&#8377; / 1,000 L) *</label>
+                    <span class="val-display" id="tankerCostDisplay">&#8377; {{ last_inputs.get('tanker_cost_per_1000l', 150) }} / 1,000 L</span>
+                </div>
+                <div class="range-with-number">
+                    <input type="range" id="tankerCostRange" min="40" max="500" step="10" value="{{ last_inputs.get('tanker_cost_per_1000l', 150) }}" class="form-range">
+                    <input type="number" id="tankerCostInput" name="tanker_cost_per_1000l" min="1" max="10000" step="any" value="{{ last_inputs.get('tanker_cost_per_1000l', 150) }}" class="form-control form-control-sm number-input" required>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Calculation Preview (No Charts) -->
+        <div style="margin-top:1.25rem; padding:0.95rem 1.1rem; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:0.75rem;">
+            <div>
+                <span style="font-size:0.72rem; color:#475569; display:block;">Daily Demand (N &times; D)</span>
+                <strong id="previewDailyDemand" style="font-size:1rem; color:#0f172a;">540 L/day</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:#475569; display:block;">Annual Demand</span>
+                <strong id="previewAnnualDemand" style="font-size:1rem; color:#0f172a;">197,100 L/yr</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:#475569; display:block;">Catchment Factor (A &times; C)</span>
+                <strong id="previewCatchmentFactor" style="font-size:1rem; color:#0284c7;">102.0 L / mm rain</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:#475569; display:block;">Full-Tank Buffer</span>
+                <strong id="previewTankDays" style="font-size:1rem; color:#059669;">9.3 Days</strong>
+            </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:1.5rem; display:flex; justify-content:center;">
+            <button type="submit" class="btn btn-primary" style="padding:0.9rem 2.25rem; font-size:1rem;">
+                <i class="fas fa-calculator"></i> Calculate / View Results
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const pairs = [
+    { range: "roofAreaRange", num: "roofAreaInput", display: "roofAreaDisplay", suffix: " m²" },
+    { range: "numUsersRange", num: "numUsersInput", display: "numUsersDisplay", suffix: " Persons" },
+    { range: "dailyReqRange", num: "dailyReqInput", display: "dailyReqDisplay", suffix: " L/day" },
+    { range: "tankCapRange", num: "tankCapInput", display: "tankCapDisplay", suffix: " Litres", comma: true },
+    { range: "tankerCostRange", num: "tankerCostInput", display: "tankerCostDisplay", prefix: "₹ ", suffix: " / 1,000 L" }
+];
+pairs.forEach(p => {
+    const r = document.getElementById(p.range), n = document.getElementById(p.num), d = document.getElementById(p.display);
+    const upd = (v) => { d.textContent = `${p.prefix || ""}${p.comma ? Number(v).toLocaleString() : v}${p.suffix || ""}`; };
+    r.addEventListener("input", e => { n.value = e.target.value; upd(e.target.value); updateLivePreview(); });
+    n.addEventListener("input", e => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val)) {
+            r.value = Math.min(Number(r.max), Math.max(Number(r.min), val));
+        }
+        upd(e.target.value || 0);
+        updateLivePreview();
+    });
+});
+
+function updateLivePreview() {
+    const area = parseFloat(document.getElementById("roofAreaInput").value) || 0;
+    const matSel = document.getElementById("roofMaterialSelect");
+    const coeff = parseFloat(matSel.options[matSel.selectedIndex].dataset.coeff || 0.85);
+    const users = parseInt(document.getElementById("numUsersInput").value) || 0;
+    const req = parseFloat(document.getElementById("dailyReqInput").value) || 0;
+    const tank = parseFloat(document.getElementById("tankCapInput").value) || 0;
+
+    const daily = users * req;
+    const annual = daily * 365;
+    const factor = area * coeff;
+    const days = daily > 0 ? (tank / daily) : 0;
+
+    document.getElementById("previewDailyDemand").textContent = `${Math.round(daily).toLocaleString()} L/day`;
+    document.getElementById("previewAnnualDemand").textContent = `${Math.round(annual).toLocaleString()} L/yr`;
+    document.getElementById("previewCatchmentFactor").textContent = `${factor.toFixed(1)} L / mm rain`;
+    document.getElementById("previewTankDays").textContent = `${days.toFixed(1)} Days`;
+}
+
+function updateLocStats() {
+    const sel = document.getElementById("locationSelect");
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt) return;
+    document.getElementById("stat10YrMean").textContent = (opt.dataset.mean || "--") + " mm";
+    document.getElementById("statPeakMonth").textContent = opt.dataset.peak || "--";
+    document.getElementById("stat10YrStd").textContent = "± " + (opt.dataset.std || "--") + " mm";
+}
+document.getElementById("locationSelect").addEventListener("change", updateLocStats);
+updateLocStats();
+
+document.getElementById("roofMaterialSelect").addEventListener("change", e => {
+    const opt = e.target.options[e.target.selectedIndex];
+    document.getElementById("runoffValDisplay").textContent = Number(opt.dataset.coeff || 0.85).toFixed(2);
+    updateLivePreview();
+});
+updateLivePreview();
+
+function applyDataEntryPreset(preset) {
+    document.getElementById("locationSelect").value = preset.location;
+    updateLocStats();
+    document.getElementById("roofAreaInput").value = preset.roof_area;
+    document.getElementById("roofAreaRange").value = preset.roof_area;
+    document.getElementById("roofAreaDisplay").textContent = `${preset.roof_area} m²`;
+    document.getElementById("roofMaterialSelect").value = preset.roof_material;
+    document.getElementById("runoffValDisplay").textContent = Number(preset.runoff_coefficient).toFixed(2);
+    document.getElementById("numUsersInput").value = preset.num_users;
+    document.getElementById("numUsersRange").value = preset.num_users;
+    document.getElementById("numUsersDisplay").textContent = `${preset.num_users} Persons`;
+    document.getElementById("dailyReqInput").value = preset.daily_requirement;
+    document.getElementById("dailyReqRange").value = preset.daily_requirement;
+    document.getElementById("dailyReqDisplay").textContent = `${preset.daily_requirement} L/day`;
+    document.getElementById("tankCapInput").value = preset.tank_capacity;
+    document.getElementById("tankCapRange").value = preset.tank_capacity;
+    document.getElementById("tankCapDisplay").textContent = `${Number(preset.tank_capacity).toLocaleString()} Litres`;
+    document.getElementById("tankerCostInput").value = preset.tanker_cost_per_1000l || 150;
+    document.getElementById("tankerCostRange").value = preset.tanker_cost_per_1000l || 150;
+    document.getElementById("tankerCostDisplay").textContent = `₹ ${preset.tanker_cost_per_1000l || 150} / 1,000 L`;
+    document.getElementById("scenarioNameInput").value = preset.name;
+    updateLivePreview();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Reset OTP - Smart Rainwater Harvesting</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: linear-gradient(135deg, #0f172a, #0284c7); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+        .card { max-width: 430px; width: 100%; background: #fff; border-radius: 16px; padding: 2rem; box-shadow: 0 20px 40px rgba(0,0,0,0.35); }
+        h2 { font-size: 1.35rem; font-weight: 800; margin-bottom: 0.35rem; }
+        p { font-size: 0.85rem; color: #64748b; margin-bottom: 1.2rem; }
+        .otp-input { width: 100%; padding: 0.85rem; font-family: 'JetBrains Mono', monospace; font-size: 1.6rem; text-align: center; letter-spacing: 0.5rem; border: 2px solid #cbd5e1; border-radius: 10px; }
+        .btn { width: 100%; padding: 0.75rem; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; margin-top: 1rem; }
+        .btn-primary { background: #0284c7; color: #fff; }
+        .btn-secondary { background: #f1f5f9; color: #334155; margin-top: 0.6rem; }
+        .alert { padding: 0.7rem; border-radius: 8px; font-size: 0.82rem; margin-bottom: 1rem; background: #e0f2fe; color: #075985; }
+        .alert-danger { background: #fee2e2; color: #991b1b; }
+        .alert-warning { background: #fef3c7; color: #92400e; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Verify Reset OTP</h2>
+        <p>Enter the 6-digit password reset code sent to <strong>{{ masked_email }}</strong>.</p>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, msg in messages %}<div class="alert alert-{{ category }}">{{ msg }}</div>{% endfor %}
+        {% endwith %}
+        <form method="POST" action="/verify-reset-otp">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="otp" class="otp-input" maxlength="6" inputmode="numeric" pattern="\d{6}" required placeholder="000000">
+            <button type="submit" class="btn btn-primary">Verify Reset OTP</button>
+        </form>
+        <form method="POST" action="/resend-otp">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="purpose" value="password_reset">
+            <input type="hidden" name="email" value="{{ email }}">
+            <button type="submit" class="btn btn-secondary">Resend Reset OTP</button>
+        </form>
+    </div>
+</body>
+</html>

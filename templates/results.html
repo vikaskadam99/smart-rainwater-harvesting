@@ -1,0 +1,159 @@
+{% extends "base_project.html" %}
+{% block title %}Analytical Results - {{ project.project_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-between align-center">
+        <div>
+            <h2><i class="fas fa-chart-pie text-primary"></i> {{ project.project_name }} — Analytical Dashboard</h2>
+            <span class="header-tip">{{ project.location }} &bull; Roof: {{ project.roof_area }} m² ({{ project.roof_material }}, C={{ '%.2f'|format(project.runoff_coefficient) }}, Loss={{ project.loss_percentage }}%)</span>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <a href="/forecast/{{ project.id }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-chart-line"></i> ML Evaluation Plot</a>
+            <a href="/simulation/{{ project.id }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-table"></i> Daily Balance</a>
+            <form method="POST" action="/results/{{ project.id }}/email-report" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-envelope"></i> Email Report</button>
+            </form>
+            <button class="btn btn-sm btn-secondary" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
+        </div>
+    </div>
+
+    {% if forecast.warning_message %}
+    <div class="alert-banner alert-warning">
+        <i class="fas fa-triangle-exclamation"></i>
+        <span>{{ forecast.warning_message }}</span>
+    </div>
+    {% endif %}
+
+    <div class="kpi-grid">
+        <div class="kpi-card kpi-harvest"><div class="kpi-body"><span class="kpi-title">Total Forecast Rainfall</span><h3 class="kpi-value">{{ harvest.total_rainfall_mm }} mm</h3><span class="kpi-subtext">{{ forecast.model_used }}</span></div></div>
+        <div class="kpi-card kpi-security"><div class="kpi-body"><span class="kpi-title">Net Harvestable Water</span><h3 class="kpi-value">{{ '{:,.0f}'.format(harvest.net_harvest_litres) }} L</h3><span class="kpi-subtext">Gross: {{ '{:,.0f}'.format(harvest.gross_harvest_litres) }} L</span></div></div>
+        <div class="kpi-card kpi-demand"><div class="kpi-body"><span class="kpi-title">Annual Water Demand</span><h3 class="kpi-value">{{ '{:,.0f}'.format(harvest.annual_demand_litres) }} L</h3><span class="kpi-subtext">Daily: {{ '{:,.0f}'.format(harvest.daily_demand_litres) }} L/day</span></div></div>
+        <div class="kpi-card kpi-autonomy"><div class="kpi-body"><span class="kpi-title">Est. Days Available</span><h3 class="kpi-value">{{ sim.estimated_days_available }} Days</h3><span class="kpi-subtext">Peak: {{ '{:,.0f}'.format(sim.peak_storage_litres) }} L</span></div></div>
+        <div class="kpi-card kpi-overflow"><div class="kpi-body"><span class="kpi-title">Tank Overflow / Backup</span><h3 class="kpi-value">{{ '{:,.0f}'.format(sim.total_overflow_litres) }} L</h3><span class="kpi-subtext">Municipal Backup: {{ '{:,.0f}'.format(sim.municipal_backup_litres) }} L</span></div></div>
+    </div>
+</div>
+
+<!-- 6 Interactive Chart.js Visualizations -->
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><h2>1. Historical Rainfall (mm)</h2></div>
+        <div class="chart-box"><canvas id="chartHist"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>2. Predicted 12-Month Rainfall (mm)</h2></div>
+        <div class="chart-box"><canvas id="chartPred"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>3. Monthly Harvesting Potential (Gross vs Net L)</h2></div>
+        <div class="chart-box"><canvas id="chartHarvest"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>4. Water Demand vs. Supply Used (L)</h2></div>
+        <div class="chart-box"><canvas id="chartDemandSupply"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>5. Tank Storage Simulation (L)</h2></div>
+        <div class="chart-box"><canvas id="chartStorage"></canvas></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h2>6. Overflow & Shortage Chart (L)</h2></div>
+        <div class="chart-box"><canvas id="chartOverflowShortage"></canvas></div>
+    </div>
+</div>
+
+<!-- Recommendations -->
+<div class="card">
+    <div class="card-header">
+        <h2><i class="fas fa-lightbulb text-warning"></i> Practical Engineering Recommendations</h2>
+    </div>
+    <div class="recs-grid">
+        {% for rec in recommendations %}
+        <div class="rec-card rec-{{ rec.severity }}">
+            <div>
+                <div class="rec-header"><span class="rec-category">{{ rec.category }}</span></div>
+                <h4 class="rec-title">{{ rec.title }}</h4>
+            </div>
+            <div class="rec-details">{{ rec.detail }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const historicalData = {{ historical_data | tojson }};
+const forecastData = {{ forecast_data | tojson }};
+const breakdownData = {{ breakdown | tojson }};
+const trendsData = {{ monthly_trends | tojson }};
+const tankCap = {{ project.tank_capacity }};
+
+new Chart(document.getElementById("chartHist"), {
+    type: "line",
+    data: {
+        labels: historicalData.map(d => d.label),
+        datasets: [{ label: "Historical Rainfall (mm)", data: historicalData.map(d => d.rainfall_mm), borderColor: "#64748b", backgroundColor: "rgba(100,116,139,0.15)", fill: true, tension: 0.25 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+
+new Chart(document.getElementById("chartPred"), {
+    type: "line",
+    data: {
+        labels: forecastData.map(d => d.label),
+        datasets: [{ label: "Predicted Rainfall (mm)", data: forecastData.map(d => d.predicted_rainfall_mm), borderColor: "#0284c7", backgroundColor: "rgba(2,132,199,0.2)", fill: true, tension: 0.25 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+
+new Chart(document.getElementById("chartHarvest"), {
+    type: "bar",
+    data: {
+        labels: breakdownData.map(d => d.month_name),
+        datasets: [
+            { label: "Gross Harvest (L)", data: breakdownData.map(d => d.gross_harvest_litres), backgroundColor: "rgba(56,189,248,0.7)" },
+            { label: "Net Harvestable (L)", data: breakdownData.map(d => d.net_harvest_litres), backgroundColor: "rgba(2,132,199,0.9)" }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+
+new Chart(document.getElementById("chartDemandSupply"), {
+    type: "bar",
+    data: {
+        labels: trendsData.map(d => d.month_name),
+        datasets: [
+            { label: "Monthly Demand (L)", data: trendsData.map(d => d.demand_litres), backgroundColor: "rgba(100,116,139,0.75)" },
+            { label: "Rainwater Supplied (L)", data: trendsData.map(d => d.water_used_litres), backgroundColor: "rgba(16,185,129,0.85)" }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+
+new Chart(document.getElementById("chartStorage"), {
+    type: "line",
+    data: {
+        labels: trendsData.map(d => d.month_name),
+        datasets: [
+            { label: "Ending Tank Storage (L)", data: trendsData.map(d => d.ending_storage_litres), borderColor: "#8b5cf6", backgroundColor: "rgba(139,92,246,0.2)", fill: true, tension: 0.25 },
+            { label: "Tank Capacity (L)", data: trendsData.map(() => tankCap), borderColor: "#dc2626", borderDash: [6, 6], pointRadius: 0 }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+
+new Chart(document.getElementById("chartOverflowShortage"), {
+    type: "bar",
+    data: {
+        labels: trendsData.map(d => d.month_name),
+        datasets: [
+            { label: "Tank Overflow (L)", data: trendsData.map(d => d.overflow_litres), backgroundColor: "rgba(245,158,11,0.8)" },
+            { label: "Unmet Shortage (L)", data: trendsData.map(d => d.unmet_demand_litres), backgroundColor: "rgba(239,68,68,0.8)" }
+        ]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+});
+</script>
+{% endblock %}

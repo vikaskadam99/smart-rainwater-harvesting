@@ -1,0 +1,1319 @@
+{% extends "base_project.html" %}
+{% block title %}Simulation Results &amp; Analytics - AquaHarvest AI{% endblock %}
+
+{% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+    .results-subnav {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        background: rgba(15, 23, 42, 0.82);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 18px;
+        padding: 0.65rem 0.85rem;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 12px 32px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .results-tab-btn {
+        appearance: none;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        background: rgba(30, 41, 59, 0.65);
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        padding: 0.6rem 1.05rem;
+        border-radius: 12px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .results-tab-btn:hover {
+        background: rgba(56, 189, 248, 0.16);
+        color: #f8fafc;
+        border-color: rgba(56, 189, 248, 0.45);
+        transform: translateY(-1px);
+    }
+    .results-tab-btn.active {
+        background: linear-gradient(135deg, #0284c7, #6366f1);
+        color: #ffffff;
+        border-color: rgba(125, 211, 252, 0.6);
+        box-shadow: 0 0 20px rgba(56, 189, 248, 0.42), 0 4px 12px rgba(2, 132, 199, 0.35);
+    }
+    .results-view {
+        display: none;
+    }
+    .results-view.active {
+        display: block;
+    }
+
+    /* === Gen-Z Bento + Neon Aurora KPI Stage === */
+    .bento-aurora-stage {
+        position: relative;
+        border-radius: 28px;
+        padding: 1.5rem;
+        background:
+            radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.24) 0%, transparent 42%),
+            radial-gradient(circle at 88% 16%, rgba(168, 85, 247, 0.26) 0%, transparent 44%),
+            radial-gradient(circle at 52% 92%, rgba(16, 185, 129, 0.22) 0%, transparent 46%),
+            linear-gradient(145deg, #070b14 0%, #0f172a 55%, #090d1a 100%);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        box-shadow: 0 24px 60px rgba(2, 6, 23, 0.45);
+        overflow: hidden;
+    }
+    .bento-aurora-stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(120deg, rgba(56, 189, 248, 0.06), rgba(232, 121, 249, 0.05), rgba(52, 211, 153, 0.06));
+        pointer-events: none;
+    }
+    .bento-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+    @keyframes bentoPopIn {
+        0% {
+            opacity: 0;
+            transform: translateY(28px) scale(0.92);
+        }
+        65% {
+            opacity: 1;
+            transform: translateY(-4px) scale(1.018);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+    .bento-card {
+        --glow: rgba(56, 189, 248, 0.45);
+        --border-grad: linear-gradient(135deg, rgba(56, 189, 248, 0.65), rgba(168, 85, 247, 0.35), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #7dd3fc 55%, #c084fc 100%);
+        --badge-bg: linear-gradient(145deg, #0ea5e9, #6366f1);
+        --bar-grad: linear-gradient(90deg, #38bdf8, #818cf8);
+        --mx: 50%;
+        --my: 50%;
+
+        position: relative;
+        grid-column: span 4;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.4rem 1.45rem;
+        border-radius: 24px;
+        background: rgba(15, 23, 42, 0.62);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        box-shadow:
+            0 12px 30px rgba(2, 6, 23, 0.45),
+            inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        animation: bentoPopIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background-color 0.25s ease;
+        overflow: hidden;
+        will-change: transform, opacity;
+    }
+    .bento-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 24px;
+        padding: 1.5px;
+        background: var(--border-grad);
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        pointer-events: none;
+    }
+    .bento-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 24px;
+        background: radial-gradient(280px circle at var(--mx) var(--my), var(--glow), transparent 70%);
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+    }
+    .bento-card:hover {
+        transform: translateY(-7px) scale(1.015);
+        background: rgba(15, 23, 42, 0.78);
+        box-shadow:
+            0 20px 44px -8px var(--glow),
+            0 12px 28px rgba(2, 6, 23, 0.6),
+            inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .bento-card:hover::after {
+        opacity: 0.22;
+    }
+
+    /* Asymmetric Bento Grid Spans */
+    .bento-hero-harvest {
+        grid-column: span 7;
+        padding: 1.65rem 1.75rem;
+        --glow: rgba(56, 189, 248, 0.55);
+        --border-grad: linear-gradient(135deg, rgba(56, 189, 248, 0.85), rgba(129, 140, 248, 0.45), rgba(34, 211, 238, 0.2));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #38bdf8 50%, #818cf8 100%);
+        --badge-bg: linear-gradient(145deg, #0284c7, #6366f1);
+        --bar-grad: linear-gradient(90deg, #38bdf8, #818cf8);
+    }
+    .bento-hero-security {
+        grid-column: span 5;
+        padding: 1.65rem 1.75rem;
+        --glow: rgba(52, 211, 153, 0.55);
+        --border-grad: linear-gradient(135deg, rgba(52, 211, 153, 0.85), rgba(34, 211, 238, 0.45), rgba(16, 185, 129, 0.2));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #34d399 55%, #22d3ee 100%);
+        --badge-bg: linear-gradient(145deg, #10b981, #06b6d4);
+        --bar-grad: linear-gradient(90deg, #34d399, #22d3ee);
+    }
+    .bento-demand {
+        grid-column: span 4;
+        --glow: rgba(129, 140, 248, 0.5);
+        --border-grad: linear-gradient(135deg, rgba(129, 140, 248, 0.75), rgba(192, 132, 252, 0.35), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #a5b4fc 55%, #c084fc 100%);
+        --badge-bg: linear-gradient(145deg, #6366f1, #a855f7);
+        --bar-grad: linear-gradient(90deg, #818cf8, #c084fc);
+    }
+    .bento-autonomy {
+        grid-column: span 4;
+        --glow: rgba(251, 191, 36, 0.5);
+        --border-grad: linear-gradient(135deg, rgba(251, 191, 36, 0.8), rgba(251, 113, 133, 0.4), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #fde68a 50%, #fb923c 100%);
+        --badge-bg: linear-gradient(145deg, #f59e0b, #ec4899);
+        --bar-grad: linear-gradient(90deg, #fbbf24, #fb7185);
+    }
+    .bento-optimal {
+        grid-column: span 4;
+        --glow: rgba(232, 121, 249, 0.5);
+        --border-grad: linear-gradient(135deg, rgba(232, 121, 249, 0.8), rgba(129, 140, 248, 0.4), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #f0abfc 50%, #a78bfa 100%);
+        --badge-bg: linear-gradient(145deg, #d946ef, #7c3aed);
+        --bar-grad: linear-gradient(90deg, #e879f9, #818cf8);
+    }
+    .bento-overflow {
+        grid-column: span 6;
+        --glow: rgba(251, 113, 133, 0.5);
+        --border-grad: linear-gradient(135deg, rgba(251, 113, 133, 0.8), rgba(245, 158, 11, 0.4), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #fda4af 50%, #fbbf24 100%);
+        --badge-bg: linear-gradient(145deg, #f43f5e, #f59e0b);
+        --bar-grad: linear-gradient(90deg, #fb7185, #fbbf24);
+    }
+    .bento-savings {
+        grid-column: span 6;
+        --glow: rgba(74, 222, 128, 0.5);
+        --border-grad: linear-gradient(135deg, rgba(74, 222, 128, 0.8), rgba(45, 212, 191, 0.4), rgba(255, 255, 255, 0.12));
+        --num-grad: linear-gradient(135deg, #ffffff 0%, #86efac 50%, #2dd4bf 100%);
+        --badge-bg: linear-gradient(145deg, #22c55e, #14b8a6);
+        --bar-grad: linear-gradient(90deg, #4ade80, #2dd4bf);
+    }
+
+    .bento-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+    .bento-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #e2e8f0;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 0.32rem 0.7rem;
+        border-radius: 9999px;
+    }
+    .bento-pill-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--bar-grad);
+        box-shadow: 0 0 8px var(--glow);
+    }
+    .bento-icon-3d {
+        width: 46px;
+        height: 46px;
+        border-radius: 15px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        color: #ffffff;
+        background: var(--badge-bg);
+        box-shadow:
+            0 10px 22px -4px var(--glow),
+            inset 0 2px 3px rgba(255, 255, 255, 0.45),
+            inset 0 -3px 6px rgba(0, 0, 0, 0.28);
+        transform: rotate(-4deg);
+        transition: transform 0.25s ease;
+        flex-shrink: 0;
+    }
+    .bento-card:hover .bento-icon-3d {
+        transform: rotate(0deg) translateY(-2px) scale(1.08);
+    }
+    .bento-label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #94a3b8;
+        margin: 0 0 0.25rem;
+    }
+    .bento-metric-value {
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+        font-size: clamp(1.75rem, 2.5vw, 2.35rem);
+        font-weight: 700;
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+        margin: 0;
+        background: var(--num-grad);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+    .bento-hero-harvest .bento-metric-value,
+    .bento-hero-security .bento-metric-value {
+        font-size: clamp(2.15rem, 3.3vw, 3rem);
+    }
+    .bento-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    .bento-subrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-size: 0.78rem;
+        color: #cbd5e1;
+        font-weight: 500;
+    }
+    .bento-progress-track {
+        width: 100%;
+        height: 6px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+    }
+    .bento-progress-fill {
+        height: 100%;
+        border-radius: 9999px;
+        background: var(--bar-grad);
+        box-shadow: 0 0 12px var(--glow);
+        transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (max-width: 1024px) {
+        .bento-hero-harvest,
+        .bento-hero-security,
+        .bento-overflow,
+        .bento-savings {
+            grid-column: span 6;
+        }
+        .bento-demand,
+        .bento-autonomy,
+        .bento-optimal {
+            grid-column: span 4;
+        }
+    }
+    @media (max-width: 720px) {
+        .bento-aurora-stage {
+            padding: 1rem;
+            border-radius: 22px;
+        }
+        .bento-grid {
+            grid-template-columns: 1fr;
+        }
+        .bento-card,
+        .bento-hero-harvest,
+        .bento-hero-security,
+        .bento-demand,
+        .bento-autonomy,
+        .bento-optimal,
+        .bento-overflow,
+        .bento-savings {
+            grid-column: span 1;
+        }
+        .bento-recs-grid,
+        .bento-charts-grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* === Dark Bento Glass Panels (Advisory, Ledger, Charts) === */
+    .bento-stage-header {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-bottom: 1.25rem;
+    }
+    .bento-stage-title {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin: 0;
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.01em;
+    }
+    .bento-dark-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.5rem 0.95rem;
+        border-radius: 12px;
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        color: #e2e8f0;
+        background: rgba(30, 41, 59, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        backdrop-filter: blur(10px);
+        transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .bento-dark-btn:hover {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+        box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+        transform: translateY(-2px);
+    }
+    .bento-dark-btn-accent {
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.85), rgba(99, 102, 241, 0.85));
+        border-color: rgba(125, 211, 252, 0.5);
+        color: #ffffff;
+    }
+
+    /* Engineering Advisory Bento Cards */
+    .bento-recs-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+    .bento-rec-card {
+        --rec-accent: #38bdf8;
+        --rec-glow: rgba(56, 189, 248, 0.38);
+        --mx: 50%;
+        --my: 50%;
+
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.4rem 1.45rem;
+        border-radius: 24px;
+        background: rgba(15, 23, 42, 0.66);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-top: 3px solid var(--rec-accent);
+        box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        animation: bentoPopIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: transform 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+        overflow: hidden;
+    }
+    .bento-rec-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(280px circle at var(--mx) var(--my), var(--rec-glow), transparent 70%);
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+    }
+    .bento-rec-card:hover {
+        transform: translateY(-6px) scale(1.01);
+        background: rgba(15, 23, 42, 0.82);
+        box-shadow: 0 18px 40px -8px var(--rec-glow), 0 12px 28px rgba(2, 6, 23, 0.55);
+    }
+    .bento-rec-card:hover::after {
+        opacity: 0.2;
+    }
+    .bento-rec-success { --rec-accent: #34d399; --rec-glow: rgba(52, 211, 153, 0.42); }
+    .bento-rec-warning { --rec-accent: #fbbf24; --rec-glow: rgba(251, 191, 36, 0.42); }
+    .bento-rec-danger  { --rec-accent: #fb7185; --rec-glow: rgba(251, 113, 133, 0.42); }
+    .bento-rec-info    { --rec-accent: #38bdf8; --rec-glow: rgba(56, 189, 248, 0.42); }
+
+    .bento-rec-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.65rem;
+    }
+    .bento-rec-category {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--rec-accent);
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    .bento-priority-pill {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 0.25rem 0.65rem;
+        border-radius: 9999px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .bento-priority-high {
+        background: rgba(244, 63, 94, 0.2);
+        color: #fda4af;
+        border: 1px solid rgba(251, 113, 133, 0.45);
+        box-shadow: 0 0 12px rgba(244, 63, 94, 0.25);
+    }
+    .bento-priority-med {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fde68a;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        box-shadow: 0 0 12px rgba(245, 158, 11, 0.22);
+    }
+    .bento-priority-low {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.22);
+    }
+    .bento-rec-title {
+        margin: 0 0 0.45rem;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+    .bento-rec-summary {
+        margin: 0;
+        font-size: 0.88rem;
+        line-height: 1.55;
+        color: #cbd5e1;
+    }
+    .bento-rec-action-box {
+        background: rgba(2, 6, 23, 0.55);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-left: 3px solid var(--rec-accent);
+        border-radius: 14px;
+        padding: 0.8rem 0.95rem;
+        font-size: 0.83rem;
+        line-height: 1.5;
+        color: #e2e8f0;
+    }
+
+    /* Glass Panel & Dark Water Balance Ledger */
+    .bento-glass-panel {
+        position: relative;
+        z-index: 1;
+        border-radius: 24px;
+        padding: 1.35rem 1.45rem;
+        background: rgba(15, 23, 42, 0.66);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        box-shadow: 0 14px 36px rgba(2, 6, 23, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        animation: bentoPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+        overflow: hidden;
+    }
+    .bento-ledger-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+        color: #e2e8f0;
+    }
+    .bento-ledger-table thead th {
+        background: rgba(2, 6, 23, 0.72);
+        color: #94a3b8;
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 0.85rem 0.9rem;
+        text-align: left;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        white-space: nowrap;
+    }
+    @keyframes ledgerRowIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    .bento-ledger-table tbody tr {
+        border-bottom: 1px solid rgba(148, 163, 184, 0.11);
+        transition: background-color 0.18s ease;
+        animation: ledgerRowIn 0.4s ease both;
+    }
+    .bento-ledger-table tbody tr:hover {
+        background: rgba(56, 189, 248, 0.1);
+    }
+    .bento-ledger-table tbody td {
+        padding: 0.78rem 0.9rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    .ledger-badge {
+        display: inline-block;
+        padding: 0.2rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
+    .ledger-badge-deficit {
+        background: rgba(244, 63, 94, 0.22);
+        color: #fda4af;
+        border: 1px solid rgba(251, 113, 133, 0.45);
+    }
+    .ledger-badge-overflow {
+        background: rgba(245, 158, 11, 0.22);
+        color: #fde68a;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+    .ledger-muted {
+        color: #64748b;
+    }
+
+    /* Dark Bento Chart Cards */
+    .bento-charts-grid-2 {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.15rem;
+        margin-bottom: 1.15rem;
+    }
+    .bento-chart-card {
+        position: relative;
+        z-index: 1;
+        border-radius: 24px;
+        padding: 1.35rem 1.45rem;
+        background: rgba(15, 23, 42, 0.66);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        box-shadow: 0 14px 36px rgba(2, 6, 23, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        animation: bentoPopIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .bento-chart-card:hover {
+        transform: translateY(-4px);
+        border-color: rgba(56, 189, 248, 0.45);
+        box-shadow: 0 18px 42px rgba(56, 189, 248, 0.16), 0 12px 30px rgba(2, 6, 23, 0.55);
+    }
+    .bento-chart-title {
+        margin: 0 0 1rem;
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: #f8fafc;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    /* Expandable Formula Breakdown, ML Model Details & Historical Trend Cards */
+    .bento-details-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.15rem;
+        margin-top: 1.15rem;
+    }
+    .bento-drawer {
+        border-radius: 20px;
+        background: rgba(15, 23, 42, 0.68);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        padding: 1rem 1.25rem;
+        color: #e2e8f0;
+    }
+    .bento-drawer summary {
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-weight: 700;
+        font-size: 0.94rem;
+        color: #f8fafc;
+    }
+    .bento-drawer summary::-webkit-details-marker { display: none; }
+    .bento-drawer-body {
+        margin-top: 0.9rem;
+        padding-top: 0.9rem;
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        font-size: 0.84rem;
+        line-height: 1.55;
+        color: #cbd5e1;
+    }
+    .bento-formula-box {
+        background: rgba(2, 6, 23, 0.62);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        border-radius: 12px;
+        padding: 0.7rem 0.9rem;
+        margin-bottom: 0.6rem;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.8rem;
+        color: #7dd3fc;
+        overflow-x: auto;
+    }
+    .bento-trend-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 0.85rem;
+        margin-bottom: 1.15rem;
+    }
+    .bento-trend-stat {
+        background: rgba(15, 23, 42, 0.68);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 16px;
+        padding: 0.9rem 1rem;
+    }
+    .bento-trend-stat .t-label {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        font-weight: 700;
+    }
+    .bento-trend-stat .t-val {
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #f8fafc;
+        margin-top: 0.25rem;
+    }
+    .bento-trend-stat .t-sub {
+        font-size: 0.76rem;
+        color: #7dd3fc;
+        margin-top: 0.15rem;
+    }
+    .ledger-status-surplus {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
+        border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+    .ledger-status-shortage {
+        background: rgba(244, 63, 94, 0.2);
+        color: #fda4af;
+        border: 1px solid rgba(251, 113, 133, 0.45);
+    }
+    .ledger-status-balanced {
+        background: rgba(56, 189, 248, 0.18);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    @media (max-width: 820px) {
+        .bento-details-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Top Action Bar with Back to Data Entry Button -->
+<div class="card" style="padding:1rem 1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+    <div>
+        <h2 style="font-size:1.15rem; margin:0;"><i class="fas fa-chart-column text-primary"></i> {{ sim.scenario_name }}</h2>
+        <span class="header-tip" style="margin:2px 0 0;">
+            {{ sim.location }} &bull; Roof: {{ sim.roof_area }} m² ({{ sim.roof_material }}, C={{ '%.2f'|format(sim.runoff_coefficient) }})
+            &bull; {{ sim.num_users }} users @ {{ sim.daily_requirement }} L/day &bull; Tank: {{ '{:,.0f}'.format(sim.tank_capacity) }} L
+        </span>
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <a href="/data-entry" class="btn btn-sm btn-primary"><i class="fas fa-arrow-left"></i> Back to Data Entry / Edit Inputs</a>
+        <a href="/api/export/{{ sim.id }}/csv" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-csv"></i> Export CSV</a>
+        <a href="/api/export/{{ sim.id }}/report/pdf" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-pdf"></i> Report PDF</a>
+        <a href="/api/export/{{ sim.id }}/report/png" class="btn btn-sm btn-outline-primary"><i class="fas fa-image"></i> PNG Charts</a>
+        <button class="btn btn-sm btn-secondary" onclick="window.print()"><i class="fas fa-print"></i> Print Report</button>
+    </div>
+</div>
+
+<!-- Clickable 4-View Navigation Bar -->
+<nav class="results-subnav" role="tablist" aria-label="Results Dashboard Views">
+    <button type="button" class="results-tab-btn active" role="tab" aria-selected="true" data-view="overview" onclick="switchResultsView('overview')">
+        <i class="fas fa-gauge-high"></i> Overview &amp; KPIs
+    </button>
+    <button type="button" class="results-tab-btn" role="tab" aria-selected="false" data-view="advisory" onclick="switchResultsView('advisory')">
+        <i class="fas fa-lightbulb"></i> Engineering Advisory
+    </button>
+    <button type="button" class="results-tab-btn" role="tab" aria-selected="false" data-view="ledger" onclick="switchResultsView('ledger')">
+        <i class="fas fa-table-list"></i> Water Balance Ledger
+    </button>
+    <button type="button" class="results-tab-btn" role="tab" aria-selected="false" data-view="charts" onclick="switchResultsView('charts')">
+        <i class="fas fa-chart-line"></i> Analytics &amp; Charts
+    </button>
+</nav>
+
+<!-- Page 1: Overview & KPIs (Default Active View) -->
+<section id="view-overview" class="results-view active" role="tabpanel">
+    {% set harvest_ratio = ((sim.total_annual_harvest / sim.total_annual_demand) * 100) if sim.total_annual_demand else 0 %}
+    {% set harvest_bar = 100 if harvest_ratio > 100 else harvest_ratio %}
+    {% set security_bar = 100 if sim.water_security_pct > 100 else (0 if sim.water_security_pct < 0 else sim.water_security_pct) %}
+    {% set autonomy_bar = (((sim.days_of_autonomy or 0) / 365.0) * 100) %}
+    {% set autonomy_bar_clamped = 100 if autonomy_bar > 100 else autonomy_bar %}
+    {% set tank_ratio = ((sim.tank_capacity / sim.optimal_tank_capacity) * 100) if sim.optimal_tank_capacity else 0 %}
+    {% set tank_bar = 100 if tank_ratio > 100 else tank_ratio %}
+    {% set overflow_pct = ((sim.total_overflow / sim.total_annual_harvest) * 100) if sim.total_annual_harvest else 0 %}
+    {% set overflow_bar = 100 if overflow_pct > 100 else overflow_pct %}
+
+    <div class="bento-aurora-stage">
+        <div class="bento-grid">
+            <!-- Card 1 (Hero): Predicted Annual Harvest -->
+            <article class="bento-card bento-hero-harvest" style="animation-delay: 0s;" data-delay="0">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> ML Catchment Yield</span>
+                    <div class="bento-icon-3d"><i class="fas fa-cloud-rain"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Predicted Annual Harvest</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.0f'|format(sim.total_annual_harvest) }}" data-decimals="0" data-prefix="" data-suffix=" L">{{ '{:,.0f}'.format(sim.total_annual_harvest) }} L</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>Forecast: {{ '%.1f'|format(sim.annual_rainfall_forecast) }} mm/yr</span>
+                        <span>{{ '%.0f'|format(harvest_ratio) }}% of annual demand</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(harvest_bar) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 2 (Hero): Rainwater Security Met -->
+            <article class="bento-card bento-hero-security" style="animation-delay: 0.15s;" data-delay="150">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Security Index</span>
+                    <div class="bento-icon-3d"><i class="fas fa-shield-halved"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Rainwater Security Met</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.1f'|format(sim.water_security_pct) }}" data-decimals="1" data-prefix="" data-suffix="%">{{ '%.1f'|format(sim.water_security_pct) }}%</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>ML R²: {{ ml_metrics.r2_score }}</span>
+                        <span>MAE: {{ ml_metrics.mae_mm }} mm</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(security_bar) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 3: Total Annual Demand -->
+            <article class="bento-card bento-demand" style="animation-delay: 0.3s;" data-delay="300">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Demand Load</span>
+                    <div class="bento-icon-3d"><i class="fas fa-tint"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Total Annual Demand</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.0f'|format(sim.total_annual_demand) }}" data-decimals="0" data-prefix="" data-suffix=" L">{{ '{:,.0f}'.format(sim.total_annual_demand) }} L</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>{{ sim.num_users }} users &times; {{ sim.daily_requirement }} L/day</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 4: Days of Autonomy -->
+            <article class="bento-card bento-autonomy" style="animation-delay: 0.45s;" data-delay="450">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Dry-Spell Buffer</span>
+                    <div class="bento-icon-3d"><i class="fas fa-hourglass-half"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Days of Autonomy</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.1f'|format(sim.days_of_autonomy or 0) }}" data-decimals="1" data-prefix="" data-suffix=" Days">{{ '%.1f'|format(sim.days_of_autonomy or 0) }} Days</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>Peak Storage: {{ '{:,.0f}'.format(sim.peak_tank_storage or 0) }} L</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(autonomy_bar_clamped) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 5: Optimal Recommended Tank -->
+            <article class="bento-card bento-optimal" style="animation-delay: 0.6s;" data-delay="600">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Mass Curve</span>
+                    <div class="bento-icon-3d"><i class="fas fa-cubes-stacked"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Optimal Recommended Tank</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.0f'|format(sim.optimal_tank_capacity) }}" data-decimals="0" data-prefix="" data-suffix=" L">{{ '{:,.0f}'.format(sim.optimal_tank_capacity) }} L</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>Current Tank: {{ '{:,.0f}'.format(sim.tank_capacity) }} L</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(tank_bar) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 6: Spill Overflow / Deficit -->
+            <article class="bento-card bento-overflow" style="animation-delay: 0.75s;" data-delay="750">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Spill &amp; Deficit</span>
+                    <div class="bento-icon-3d"><i class="fas fa-arrows-split-up-and-left"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Spill Overflow / Deficit</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.0f'|format(sim.total_overflow) }}" data-decimals="0" data-prefix="" data-suffix=" L">{{ '{:,.0f}'.format(sim.total_overflow) }} L</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>Annual Deficit: {{ '{:,.0f}'.format(sim.total_deficit) }} L</span>
+                        <span>{{ '%.1f'|format(overflow_pct) }}% of harvest</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(overflow_bar) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Card 7: Estimated Annual Savings -->
+            <article class="bento-card bento-savings" style="animation-delay: 0.9s;" data-delay="900">
+                <div class="bento-top">
+                    <span class="bento-pill"><span class="bento-pill-dot"></span> Annual ROI</span>
+                    <div class="bento-icon-3d"><i class="fas fa-indian-rupee-sign"></i></div>
+                </div>
+                <div>
+                    <p class="bento-label">Estimated Annual Savings</p>
+                    <h3 class="bento-metric-value" data-target="{{ '%.0f'|format(sim.estimated_annual_savings_inr) }}" data-decimals="0" data-prefix="&#8377; " data-suffix="">&#8377; {{ '{:,.0f}'.format(sim.estimated_annual_savings_inr) }}</h3>
+                </div>
+                <div class="bento-footer">
+                    <div class="bento-subrow">
+                        <span>Tanker Rate: &#8377;{{ '%.0f'|format(sim.tanker_cost_per_1000l or 150) }} / 1,000 L</span>
+                        <span>Net Harvested Value</span>
+                    </div>
+                    <div class="bento-progress-track">
+                        <div class="bento-progress-fill" style="width: {{ '%.1f'|format(security_bar) }}%;"></div>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <!-- Expandable Formula Breakdown & ML Model Details Badges -->
+        <div class="bento-details-grid">
+            <details class="bento-drawer">
+                <summary>
+                    <span><i class="fas fa-square-root-variable" style="color:#38bdf8;"></i> Formula Breakdown (Live Substituted Equations)</span>
+                    <span class="bento-pill">Verify Math <i class="fas fa-chevron-down"></i></span>
+                </summary>
+                <div class="bento-drawer-body">
+                    <div class="bento-formula-box">
+                        Harvested Water (L) = R &times; A &times; C<br>
+                        = {{ '%.1f'|format(sim.annual_rainfall_forecast) }} mm &times; {{ '%.1f'|format(sim.roof_area) }} m² &times; {{ '%.2f'|format(sim.runoff_coefficient) }} = <strong>{{ '{:,.0f}'.format(sim.total_annual_harvest) }} L/year</strong>
+                    </div>
+                    <div class="bento-formula-box" style="margin-bottom:0;">
+                        Water Demand (L) = N &times; D &times; Days<br>
+                        = {{ sim.num_users }} users &times; {{ '%.1f'|format(sim.daily_requirement) }} L/day &times; 365 days = <strong>{{ '{:,.0f}'.format(sim.total_annual_demand) }} L/year</strong>
+                    </div>
+                </div>
+            </details>
+
+            <details class="bento-drawer">
+                <summary>
+                    <span><i class="fas fa-brain" style="color:#c084fc;"></i> Model Details ({{ ml_metrics.model_name }})</span>
+                    <span class="bento-pill">R² {{ ml_metrics.r2_score }} <i class="fas fa-chevron-down"></i></span>
+                </summary>
+                <div class="bento-drawer-body">
+                    <div class="bento-formula-box" style="color:#e9d5ff; border-color:rgba(192,132,252,0.3);">
+                        ŷ(t) = (1 / {{ ml_metrics.n_estimators }}) &Sigma; T_b(month, sin_m, cos_m, year, lag_1, lag_2, lag_3, lag_12, rolling_mean_3, rolling_std_3, rolling_mean_12)
+                    </div>
+                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; font-size:0.8rem;">
+                        <span><strong>R² Score:</strong> {{ ml_metrics.r2_score }}</span>
+                        <span><strong>MAE:</strong> {{ ml_metrics.mae_mm }} mm</span>
+                        <span><strong>RMSE:</strong> {{ ml_metrics.rmse_mm }} mm</span>
+                        <span><strong>Horizon:</strong> 12-Month Recursive Forecast</span>
+                    </div>
+                </div>
+            </details>
+        </div>
+    </div>
+</section>
+
+<!-- Page 4: Analytics & Charts -->
+<section id="view-charts" class="results-view" role="tabpanel">
+    <div class="bento-aurora-stage">
+        <div class="bento-stage-header">
+            <h2 class="bento-stage-title"><i class="fas fa-chart-line" style="color:#38bdf8;"></i> Analytics &amp; Predictive Charts</h2>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <a href="/api/export/{{ sim.id }}/report/pdf" class="bento-dark-btn bento-dark-btn-accent"><i class="fas fa-file-pdf"></i> Download Analytical Report (PDF)</a>
+                <a href="/api/export/{{ sim.id }}/report/png" class="bento-dark-btn"><i class="fas fa-image"></i> PNG Charts</a>
+                <button type="button" class="bento-dark-btn" onclick="switchResultsView('overview')">
+                    <i class="fas fa-arrow-left"></i> Back to Overview
+                </button>
+            </div>
+        </div>
+
+        {% if historical_stats %}
+        <!-- Historical Rainfall Pattern Analysis (Pandas & NumPy) -->
+        <div class="bento-glass-panel bento-anim-item" style="margin-bottom:1.15rem; animation-delay:0s;">
+            <div class="bento-stage-header" style="margin-bottom:0.9rem;">
+                <h3 class="bento-chart-title" style="margin:0;"><i class="fas fa-wave-square" style="color:#34d399;"></i> Historical Rainfall Pattern Analysis ({{ historical_stats.years_recorded }} Years &bull; {{ historical_stats.analytics_engine }})</h3>
+                <span class="bento-pill"><span class="bento-pill-dot"></span> YoY Trend: {{ '%+.2f'|format(historical_stats.yoy_trend_pct or 0) }}% / yr</span>
+            </div>
+            <div class="bento-trend-grid" style="margin-bottom:0.85rem;">
+                <div class="bento-trend-stat">
+                    <div class="t-label">Peak Monsoon Month</div>
+                    <div class="t-val">{{ historical_stats.peak_monsoon_month }}</div>
+                    <div class="t-sub">{{ historical_stats.peak_monsoon_mean_mm }} mm avg</div>
+                </div>
+                <div class="bento-trend-stat">
+                    <div class="t-label">Driest Month</div>
+                    <div class="t-val">{{ historical_stats.driest_month }}</div>
+                    <div class="t-sub">{{ historical_stats.driest_month_mean_mm }} mm avg</div>
+                </div>
+                <div class="bento-trend-stat">
+                    <div class="t-label">Avg Annual Rainfall</div>
+                    <div class="t-val">{{ historical_stats.mean_annual_rainfall_mm }} mm</div>
+                    <div class="t-sub">CV: {{ historical_stats.cv_pct }}% | &sigma;: {{ historical_stats.std_annual_rainfall_mm }} mm</div>
+                </div>
+                <div class="bento-trend-stat">
+                    <div class="t-label">Monsoon Share (Jun–Sep)</div>
+                    <div class="t-val">{{ historical_stats.monsoon_concentration_pct }}%</div>
+                    <div class="t-sub">{{ historical_stats.seasonal_distribution.monsoon_mm if historical_stats.seasonal_distribution else 0 }} mm</div>
+                </div>
+            </div>
+            {% if historical_stats.seasonal_distribution %}
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap; font-size:0.78rem; color:#cbd5e1;">
+                <span class="bento-pill">Pre-Monsoon (Mar–May): {{ historical_stats.seasonal_distribution.pre_monsoon_mm }} mm ({{ historical_stats.seasonal_distribution.pre_monsoon_pct }}%)</span>
+                <span class="bento-pill">Monsoon (Jun–Sep): {{ historical_stats.seasonal_distribution.monsoon_mm }} mm ({{ historical_stats.seasonal_distribution.monsoon_pct }}%)</span>
+                <span class="bento-pill">Post-Monsoon (Oct–Nov): {{ historical_stats.seasonal_distribution.post_monsoon_mm }} mm ({{ historical_stats.seasonal_distribution.post_monsoon_pct }}%)</span>
+                <span class="bento-pill">Winter (Dec–Feb): {{ historical_stats.seasonal_distribution.winter_mm }} mm ({{ historical_stats.seasonal_distribution.winter_pct }}%)</span>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="bento-charts-grid-2">
+            <div class="bento-chart-card bento-anim-item" style="animation-delay: 0s;">
+                <h3 class="bento-chart-title"><i class="fas fa-chart-column" style="color:#38bdf8;"></i> Monthly Supply vs. Demand (L)</h3>
+                <div class="chart-box"><canvas id="chartSupplyDemandCanvas"></canvas></div>
+            </div>
+            <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.15s;">
+                <h3 class="bento-chart-title"><i class="fas fa-chart-area" style="color:#c084fc;"></i> Tank Storage &amp; Overflow Ledger (L)</h3>
+                <div class="chart-box"><canvas id="chartStorageDynamicsCanvas"></canvas></div>
+            </div>
+        </div>
+
+        <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.3s;">
+            <h3 class="bento-chart-title"><i class="fas fa-chart-line" style="color:#34d399;"></i> ML Rainfall Forecast (24-Mo History vs. 12-Mo Prediction)</h3>
+            <div class="chart-box"><canvas id="chartRainfallForecastCanvas"></canvas></div>
+        </div>
+    </div>
+</section>
+
+<!-- Page 2: Engineering Advisory -->
+<section id="view-advisory" class="results-view" role="tabpanel">
+    <div class="bento-aurora-stage">
+        <div class="bento-stage-header">
+            <h2 class="bento-stage-title"><i class="fas fa-lightbulb" style="color:#fbbf24;"></i> Intelligent Engineering &amp; Conservation Advisory</h2>
+            <button type="button" class="bento-dark-btn bento-dark-btn-accent" onclick="switchResultsView('overview')">
+                <i class="fas fa-arrow-left"></i> Back to Overview
+            </button>
+        </div>
+        <div class="bento-recs-grid">
+            {% for rec in recommendations %}
+            <article class="bento-rec-card bento-rec-{{ rec.type }} bento-anim-item" style="animation-delay: {{ '%.2f'|format(loop.index0 * 0.15) }}s;">
+                <div>
+                    <div class="bento-rec-header">
+                        <span class="bento-rec-category"><i class="{{ rec.icon }}"></i> {{ rec.category }}</span>
+                        <span class="bento-priority-pill {{ 'bento-priority-high' if rec.priority == 'High' else ('bento-priority-med' if rec.priority == 'Medium' else 'bento-priority-low') }}">{{ rec.priority }} Priority</span>
+                    </div>
+                    <h4 class="bento-rec-title">{{ rec.title }}</h4>
+                    <p class="bento-rec-summary">{{ rec.summary }}</p>
+                </div>
+                <div class="bento-rec-action-box">{{ rec.details }}</div>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- Page 3: 12-Month Water Balance Ledger -->
+<section id="view-ledger" class="results-view" role="tabpanel">
+    <div class="bento-aurora-stage">
+        <div class="bento-glass-panel bento-anim-item" style="animation-delay: 0s;">
+            <div class="bento-stage-header">
+                <h2 class="bento-stage-title"><i class="fas fa-table-list" style="color:#38bdf8;"></i> 12-Month Water Balance Ledger</h2>
+                <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+                    <a href="/api/export/{{ sim.id }}/csv" class="bento-dark-btn bento-dark-btn-accent"><i class="fas fa-file-csv"></i> Export CSV</a>
+                    <button type="button" class="bento-dark-btn" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
+                </div>
+            </div>
+            <div style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-bottom:1rem;">
+                <span class="bento-pill">Current Tank: {{ '{:,.0f}'.format(sim.tank_capacity) }} L</span>
+                <span class="bento-pill">Optimal Mass-Curve Tank: {{ '{:,.0f}'.format(sim.optimal_tank_capacity) }} L</span>
+                <span class="bento-pill">Annual Net Balance: {{ '{:,.0f}'.format(sim.total_annual_harvest - sim.total_annual_demand) }} L</span>
+            </div>
+            <div class="table-responsive">
+                <table class="bento-ledger-table">
+                    <thead>
+                        <tr>
+                            <th>Month</th><th>Days</th><th>Rainfall (mm)</th><th>Harvested (L)</th>
+                            <th>Demand (L)</th><th>Supplied (L)</th><th>Deficit (L)</th><th>Overflow (L)</th><th>Ending Tank (L)</th><th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in monthly_results %}
+                        {% set status_label = r.period_status or ('Shortage / Deficit Period' if r.deficit_L > 0 else ('Surplus Period' if r.harvest_L > r.demand_L else 'Balanced')) %}
+                        <tr class="bento-anim-item" style="animation-delay: {{ '%.3f'|format(0.06 + loop.index0 * 0.035) }}s;">
+                            <td><strong style="color:#f8fafc;">{{ r.label or r.month_name }}</strong></td>
+                            <td>{{ r.days }}</td>
+                            <td>{{ r.rainfall_mm }}</td>
+                            <td style="color:#7dd3fc;">{{ '{:,.0f}'.format(r.harvest_L) }}</td>
+                            <td>{{ '{:,.0f}'.format(r.demand_L) }}</td>
+                            <td style="color:#6ee7b7;">{{ '{:,.0f}'.format(r.supplied_L) }}</td>
+                            <td>
+                                {% if r.deficit_L > 0 %}
+                                <span class="ledger-badge ledger-badge-deficit">{{ '{:,.0f}'.format(r.deficit_L) }}</span>
+                                {% else %}
+                                <span class="ledger-muted">0</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.overflow_L > 0 %}
+                                <span class="ledger-badge ledger-badge-overflow">{{ '{:,.0f}'.format(r.overflow_L) }}</span>
+                                {% else %}
+                                <span class="ledger-muted">0</span>
+                                {% endif %}
+                            </td>
+                            <td><strong style="color:#f8fafc;">{{ '{:,.0f}'.format(r.final_storage_L) }}</strong></td>
+                            <td>
+                                {% if 'Shortage' in status_label %}
+                                <span class="ledger-badge ledger-status-shortage">{{ status_label }}</span>
+                                {% elif 'Surplus' in status_label %}
+                                <span class="ledger-badge ledger-status-surplus">{{ status_label }}</span>
+                                {% else %}
+                                <span class="ledger-badge ledger-status-balanced">{{ status_label }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="application/json" id="dashboard-chart-data">{{ {
+    "monthlyResults": monthly_results,
+    "historicalRecent": historical_recent,
+    "tankCapacity": sim.tank_capacity
+} | tojson }}</script>
+<script>
+const dashboardData = JSON.parse(document.getElementById("dashboard-chart-data").textContent);
+const monthlyResults = dashboardData.monthlyResults;
+const historicalRecent = dashboardData.historicalRecent;
+const tankCapacity = dashboardData.tankCapacity;
+
+const darkChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: {
+            labels: {
+                color: "#e2e8f0",
+                font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
+                usePointStyle: true,
+                padding: 14
+            }
+        },
+        tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
+            titleColor: "#f8fafc",
+            bodyColor: "#cbd5e1",
+            borderColor: "rgba(56, 189, 248, 0.45)",
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 10
+        }
+    },
+    scales: {
+        x: {
+            ticks: { color: "#cbd5e1", font: { size: 11 } },
+            grid: { color: "rgba(148, 163, 184, 0.12)" }
+        },
+        y: {
+            ticks: { color: "#cbd5e1", font: { size: 11 } },
+            grid: { color: "rgba(148, 163, 184, 0.12)" }
+        }
+    }
+};
+
+const chartSupplyDemand = new Chart(document.getElementById("chartSupplyDemandCanvas"), {
+    type: "bar",
+    data: {
+        labels: monthlyResults.map(r => r.label || r.month_name),
+        datasets: [
+            { label: "Harvested (L)", data: monthlyResults.map(r => r.harvest_L), backgroundColor: "rgba(56, 189, 248, 0.85)", borderRadius: 6 },
+            { label: "Demand (L)", data: monthlyResults.map(r => r.demand_L), backgroundColor: "rgba(148, 163, 184, 0.65)", borderRadius: 6 },
+            { label: "Supplied (L)", data: monthlyResults.map(r => r.supplied_L), backgroundColor: "rgba(52, 211, 153, 0.85)", borderRadius: 6 }
+        ]
+    },
+    options: darkChartOptions
+});
+
+const chartStorageDynamics = new Chart(document.getElementById("chartStorageDynamicsCanvas"), {
+    type: "line",
+    data: {
+        labels: monthlyResults.map(r => r.label || r.month_name),
+        datasets: [
+            { type: "line", label: "Stored Tank (L)", data: monthlyResults.map(r => r.final_storage_L), borderColor: "#c084fc", backgroundColor: "rgba(192, 132, 252, 0.22)", fill: true, tension: 0.35 },
+            { type: "bar", label: "Overflow (L)", data: monthlyResults.map(r => r.overflow_L), backgroundColor: "rgba(251, 191, 36, 0.8)", borderRadius: 5 },
+            { type: "bar", label: "Deficit (L)", data: monthlyResults.map(r => r.deficit_L), backgroundColor: "rgba(251, 113, 133, 0.8)", borderRadius: 5 },
+            { type: "line", label: "Tank Capacity (L)", data: monthlyResults.map(() => tankCapacity), borderColor: "#fb7185", borderDash: [6, 6], pointRadius: 0 }
+        ]
+    },
+    options: darkChartOptions
+});
+
+const allLabels = [];
+const histSeries = [];
+const predSeries = [];
+(historicalRecent || []).forEach(h => { allLabels.push(h.label); histSeries.push(h.rainfall_mm); predSeries.push(null); });
+if (histSeries.length > 0 && monthlyResults.length > 0) predSeries[predSeries.length - 1] = histSeries[histSeries.length - 1];
+monthlyResults.forEach(m => { allLabels.push(m.label || m.month_name); histSeries.push(null); predSeries.push(m.rainfall_mm); });
+
+const chartRainfallForecast = new Chart(document.getElementById("chartRainfallForecastCanvas"), {
+    type: "line",
+    data: {
+        labels: allLabels,
+        datasets: [
+            { label: "Historical Rainfall (mm)", data: histSeries, borderColor: "#94a3b8", tension: 0.25 },
+            { label: "ML Predicted Rainfall (mm)", data: predSeries, borderColor: "#38bdf8", backgroundColor: "rgba(56, 189, 248, 0.22)", fill: true, tension: 0.35 }
+        ]
+    },
+    options: darkChartOptions
+});
+
+const dashboardCharts = [chartSupplyDemand, chartStorageDynamics, chartRainfallForecast];
+
+function switchResultsView(viewKey) {
+    let targetSection = null;
+    document.querySelectorAll(".results-view").forEach(section => {
+        const isMatch = section.id === "view-" + viewKey;
+        section.classList.toggle("active", isMatch);
+        if (isMatch) targetSection = section;
+    });
+    document.querySelectorAll(".results-tab-btn").forEach(btn => {
+        const isActive = btn.dataset.view === viewKey;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+    if (targetSection) {
+        targetSection.querySelectorAll(".bento-anim-item").forEach(el => {
+            el.style.animation = "none";
+            void el.offsetWidth;
+            el.style.animation = "";
+        });
+    }
+    if (viewKey === "charts") {
+        requestAnimationFrame(() => {
+            dashboardCharts.forEach(chart => chart.resize());
+        });
+    }
+}
+
+function animateBentoCounters() {
+    document.querySelectorAll(".bento-card").forEach(card => {
+        const delayMs = Number(card.dataset.delay || 0);
+        const el = card.querySelector(".bento-metric-value");
+        if (!el) return;
+
+        const target = parseFloat(el.dataset.target || "0");
+        const decimals = parseInt(el.dataset.decimals || "0", 10);
+        const prefix = el.dataset.prefix || "";
+        const suffix = el.dataset.suffix || "";
+        const duration = 900;
+
+        el.textContent = prefix + (0).toLocaleString("en-US", {
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals
+        }) + suffix;
+
+        setTimeout(() => {
+            const start = performance.now();
+            function tick(now) {
+                const progress = Math.min(1, (now - start) / duration);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const current = target * eased;
+                el.textContent = prefix + current.toLocaleString("en-US", {
+                    minimumFractionDigits: decimals,
+                    maximumFractionDigits: decimals
+                }) + suffix;
+                if (progress < 1) {
+                    requestAnimationFrame(tick);
+                }
+            }
+            requestAnimationFrame(tick);
+        }, delayMs);
+
+        card.addEventListener("mousemove", e => {
+            const rect = card.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / rect.width) * 100;
+            const y = ((e.clientY - rect.top) / rect.height) * 100;
+            card.style.setProperty("--mx", x.toFixed(1) + "%");
+            card.style.setProperty("--my", y.toFixed(1) + "%");
+        });
+    });
+
+    document.querySelectorAll(".bento-rec-card").forEach(card => {
+        card.addEventListener("mousemove", e => {
+            const rect = card.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / rect.width) * 100;
+            const y = ((e.clientY - rect.top) / rect.height) * 100;
+            card.style.setProperty("--mx", x.toFixed(1) + "%");
+            card.style.setProperty("--my", y.toFixed(1) + "%");
+        });
+    });
+}
+
+document.addEventListener("DOMContentLoaded", animateBentoCounters);
+</script>
+{% endblock %}

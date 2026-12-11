@@ -16,7 +16,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
-DATA_FILE_PATH = os.path.join(os.path.dirname(__file__), "data", "rainfall_data.csv")
+DATA_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rainfall_data.csv")
 
 MONTH_NAMES_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MONTH_NAMES_FULL = [
@@ -83,8 +83,24 @@ def calculate_regional_rainfall_statistics(region_df: pd.DataFrame) -> Dict[str,
 
     # Monsoon concentration ratio (June-September = months 6,7,8,9, i.e. indices 5..8)
     monsoon_total_mm = float(np.sum(monthly_means_np[5:9]))
+    pre_monsoon_mm = float(np.sum(monthly_means_np[2:5]))
+    post_monsoon_mm = float(np.sum(monthly_means_np[9:11]))
+    winter_mm = float(monthly_means_np[11] + np.sum(monthly_means_np[0:2]))
     annual_mean_from_months = float(np.sum(monthly_means_np))
-    monsoon_concentration_pct = float((monsoon_total_mm / annual_mean_from_months) * 100.0) if annual_mean_from_months > 0 else 0.0
+    denom = annual_mean_from_months if annual_mean_from_months > 0 else 1.0
+
+    monsoon_concentration_pct = float((monsoon_total_mm / denom) * 100.0)
+    pre_monsoon_pct = float((pre_monsoon_mm / denom) * 100.0)
+    post_monsoon_pct = float((post_monsoon_mm / denom) * 100.0)
+    winter_pct = float((winter_mm / denom) * 100.0)
+
+    # Year-over-Year (YoY) linear trend % per year using NumPy polyfit
+    if len(annual_totals_np) > 1 and mean_annual_rainfall > 0:
+        years_np = annual_totals_series.index.to_numpy(dtype=float)
+        slope_mm_per_yr = float(np.polyfit(years_np, annual_totals_np, 1)[0])
+        yoy_trend_pct = (slope_mm_per_yr / mean_annual_rainfall) * 100.0
+    else:
+        yoy_trend_pct = 0.0
 
     return {
         "mean_annual_rainfall_mm": round(mean_annual_rainfall, 1),
@@ -99,6 +115,17 @@ def calculate_regional_rainfall_statistics(region_df: pd.DataFrame) -> Dict[str,
         "driest_month": driest_month_name,
         "driest_month_mean_mm": round(driest_month_mean_mm, 1),
         "monsoon_concentration_pct": round(monsoon_concentration_pct, 1),
+        "seasonal_distribution": {
+            "pre_monsoon_mm": round(pre_monsoon_mm, 1),
+            "pre_monsoon_pct": round(pre_monsoon_pct, 1),
+            "monsoon_mm": round(monsoon_total_mm, 1),
+            "monsoon_pct": round(monsoon_concentration_pct, 1),
+            "post_monsoon_mm": round(post_monsoon_mm, 1),
+            "post_monsoon_pct": round(post_monsoon_pct, 1),
+            "winter_mm": round(winter_mm, 1),
+            "winter_pct": round(winter_pct, 1),
+        },
+        "yoy_trend_pct": round(yoy_trend_pct, 2),
         "years_recorded": int(len(annual_totals_series)),
         "analytics_engine": "Pandas & NumPy Vectorized Pipeline"
     }
