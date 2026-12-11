@@ -55,28 +55,6 @@ def _is_safe_redirect(target: str) -> bool:
     return bool(target and target.startswith("/") and not target.startswith("//"))
 
 
-def _dev_console_otp_fallback(email: str, otp_plain: str, purpose: str) -> bool:
-    """
-    Development-only fallback when SMTP credentials in .env are still unconfigured.
-    Prints the 6-digit OTP to the local Flask terminal so developers can test locally.
-    Never activates in production or during automated TESTING runs.
-    """
-    if current_app.config.get("TESTING", False):
-        return False
-    if current_app.config.get("FLASK_ENV", "development") != "development":
-        return False
-    valid_mail, _ = Config.validate_mail_config()
-    if valid_mail:
-        return False
-
-    print("\n" + "=" * 60)
-    print(f" [DEV MODE - SMTP NOT CONFIGURED] {purpose.upper()} OTP")
-    print(f" Recipient : {email}")
-    print(f" 6-Digit OTP : {otp_plain}")
-    print("=" * 60 + "\n", flush=True)
-    return True
-
-
 def _validate_password_strength(pw: str) -> str:
     if len(pw) < 8:
         return "Password must be at least 8 characters long."
@@ -180,11 +158,9 @@ def register():
         else:
             sent, mail_msg = send_verification_email(email, otp_plain, purpose="registration")
             if sent:
-                flash("Pending registration ready. A 6-digit verification OTP has been accepted for delivery to your email.", "success")
-            elif _dev_console_otp_fallback(email, otp_plain, "registration"):
-                flash("Development Mode (SMTP not configured in .env): Check your Flask terminal for the 6-digit OTP.", "info")
+                flash("Pending registration ready. A 6-digit verification OTP has been sent to your email.", "success")
             else:
-                flash(f"Pending registration saved, but OTP email failed: {mail_msg} Use Resend OTP to retry.", "warning")
+                flash("Email service unavailable, please try again later.", "danger")
 
         session["pending_verify_email"] = email
         return redirect(url_for("auth.verify_email"))
@@ -241,10 +217,7 @@ def resend_otp():
                 return redirect(url_for("auth.verify_email" if purpose == "registration" else "auth.verify_reset_otp"))
             sent, mail_msg = send_verification_email(email, otp_plain, purpose=purpose)
             if not sent:
-                if _dev_console_otp_fallback(email, otp_plain, purpose):
-                    flash("Development Mode (SMTP not configured in .env): Check your Flask terminal for the new 6-digit OTP.", "info")
-                else:
-                    flash(f"Could not deliver email: {mail_msg}", "warning")
+                flash("Email service unavailable, please try again later.", "danger")
                 return redirect(url_for("auth.verify_email" if purpose == "registration" else "auth.verify_reset_otp"))
 
     flash("If an eligible account exists for this email, a new 6-digit OTP has been sent.", "info")
@@ -345,9 +318,7 @@ def forgot_password():
         if user and user["is_verified"] == 1 and user["is_active"] == 1:
             otp_plain, err, _ = create_otp_record(user["id"], email, purpose="password_reset", is_resend=False)
             if not err and otp_plain:
-                sent, _ = send_verification_email(email, otp_plain, purpose="password_reset")
-                if not sent:
-                    _dev_console_otp_fallback(email, otp_plain, "password_reset")
+                send_verification_email(email, otp_plain, purpose="password_reset")
 
         session["reset_email"] = email
         session.pop("reset_verified", None)

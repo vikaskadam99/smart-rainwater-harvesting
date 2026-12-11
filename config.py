@@ -71,15 +71,19 @@ class Config:
     SESSION_COOKIE_SECURE = FLASK_ENV == "production"
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
 
-    # Centralized SMTP Mail Configuration
+    # Centralized SMTP Mail Configuration (supports SMTP_* and MAIL_* aliases)
     MAIL_ENABLED = _env_bool("MAIL_ENABLED", True)
-    MAIL_SERVER = os.environ.get("MAIL_SERVER", "smtp.gmail.com").strip()
-    MAIL_PORT = _env_int("MAIL_PORT", 587)
-    MAIL_USE_TLS = _env_bool("MAIL_USE_TLS", True)
-    MAIL_USE_SSL = _env_bool("MAIL_USE_SSL", False)
-    MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "").strip()
-    MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "").strip()
-    MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "").strip() or MAIL_USERNAME
+    MAIL_SERVER = (os.environ.get("SMTP_SERVER") or os.environ.get("MAIL_SERVER") or "smtp.gmail.com").strip()
+    MAIL_PORT = int((os.environ.get("SMTP_PORT") or os.environ.get("MAIL_PORT") or "587").strip())
+    MAIL_USE_TLS = _env_bool("MAIL_USE_TLS", MAIL_PORT != 465)
+    MAIL_USE_SSL = _env_bool("MAIL_USE_SSL", MAIL_PORT == 465)
+    MAIL_USERNAME = (os.environ.get("SMTP_EMAIL") or os.environ.get("MAIL_USERNAME") or "").strip()
+    MAIL_PASSWORD = (os.environ.get("SMTP_PASSWORD") or os.environ.get("MAIL_PASSWORD") or "").strip()
+    MAIL_DEFAULT_SENDER = (os.environ.get("MAIL_DEFAULT_SENDER") or MAIL_USERNAME).strip()
+    SMTP_SERVER = MAIL_SERVER
+    SMTP_PORT = MAIL_PORT
+    SMTP_EMAIL = MAIL_USERNAME
+    SMTP_PASSWORD = MAIL_PASSWORD
     MAIL_DEFAULT_SENDER_NAME = os.environ.get("MAIL_DEFAULT_SENDER_NAME", "Smart RWH System").strip()
     MAIL_SENDER_NAME = MAIL_DEFAULT_SENDER_NAME
     MAIL_DEBUG = _env_bool("MAIL_DEBUG", False)

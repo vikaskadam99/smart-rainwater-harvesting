@@ -162,8 +162,8 @@ def send_email(
             "delivery_status": "send_failed",
             "error_code": "CONFIG_MISSING_CREDENTIALS",
             "message_id": None,
-            "provider_response": "MAIL_USERNAME, MAIL_PASSWORD, or MAIL_DEFAULT_SENDER not configured in .env.",
-            "user_message": "Email delivery is not configured yet. Please set SMTP credentials in .env.",
+            "provider_response": "SMTP_EMAIL/MAIL_USERNAME or SMTP_PASSWORD/MAIL_PASSWORD not configured.",
+            "user_message": "Email service unavailable, please try again later.",
         }
         _log_email_event(event_type, recipient, "send_failed", False, res["error_code"], None, res["provider_response"])
         return res
@@ -238,7 +238,7 @@ def send_email(
         "error_code": last_code,
         "message_id": msg_id,
         "provider_response": last_diag,
-        "user_message": "Unable to send email right now. Please verify the address or try again later.",
+        "user_message": "Email service unavailable, please try again later.",
     }
 
 
