@@ -9,6 +9,7 @@ import os
 import io
 import csv
 import json
+import math
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, Response, send_file, redirect, url_for, session, flash
 from config import Config
@@ -194,6 +195,25 @@ def index():
     return redirect(url_for("data_entry"))
 
 
+def _parse_finite_float(raw, field_name: str, default=None) -> float:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if default is not None:
+            return float(default)
+        raise ValueError(f"{field_name} is required.")
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{field_name} must be a valid number.")
+    if not math.isfinite(val):
+        raise ValueError(f"{field_name} must be a finite number.")
+    return val
+
+
+def _parse_finite_int(raw, field_name: str, default=None) -> int:
+    val = _parse_finite_float(raw, field_name, default=default)
+    return int(round(val))
+
+
 @app.route("/input", methods=["GET", "POST"])
 @app.route("/data-entry", methods=["GET", "POST"])
 @login_required
@@ -207,21 +227,29 @@ def data_entry():
         scenario_name = str(request.form.get("scenario_name", "")).strip()
 
         try:
-            roof_area = float(request.form.get("roof_area", 120.0))
-            num_users = int(request.form.get("num_users", 4))
-            daily_req = float(request.form.get("daily_requirement", 135.0))
-            tank_capacity = float(request.form.get("tank_capacity", 5000.0))
-            tanker_cost = float(request.form.get("tanker_cost_per_1000l", 150.0))
-        except ValueError:
-            flash("Please enter valid numeric values for all parameters.", "danger")
+            roof_area = _parse_finite_float(request.form.get("roof_area"), "Rooftop Area", default=120.0)
+            num_users = _parse_finite_int(request.form.get("num_users"), "Number of Users", default=4)
+            daily_req = _parse_finite_float(request.form.get("daily_requirement"), "Daily Water Requirement", default=135.0)
+            tank_capacity = _parse_finite_float(request.form.get("tank_capacity"), "Storage Tank Capacity", default=5000.0)
+            tanker_cost = _parse_finite_float(request.form.get("tanker_cost_per_1000l"), "Water Tanker Cost", default=150.0)
+
+            if roof_area <= 0 or roof_area > 10_000_000:
+                raise ValueError("Rooftop area must be between 1 and 10,000,000 m².")
+            if num_users <= 0 or num_users > 1_000_000:
+                raise ValueError("Number of users must be at least 1.")
+            if daily_req <= 0 or daily_req > 100_000:
+                raise ValueError("Daily water requirement must be greater than 0 Litres.")
+            if tank_capacity < 0 or tank_capacity > 100_000_000:
+                raise ValueError("Storage tank capacity cannot be negative.")
+            if tanker_cost <= 0 or tanker_cost > 1_000_000:
+                raise ValueError("Tanker cost must be greater than 0.")
+
+            runoff_coeff = RUNOFF_COEFFICIENTS.get(roof_material, 0.85)
+            ml_result = train_and_forecast_rainfall(region=location, forecast_horizon=12)
+        except ValueError as err:
+            flash(str(err), "danger")
             return redirect(url_for("data_entry"))
 
-        if roof_area <= 0 or num_users <= 0 or daily_req <= 0 or tank_capacity < 0 or tanker_cost <= 0:
-            flash("All numeric inputs must be valid positive values.", "danger")
-            return redirect(url_for("data_entry"))
-
-        runoff_coeff = RUNOFF_COEFFICIENTS.get(roof_material, 0.85)
-        ml_result = train_and_forecast_rainfall(region=location, forecast_horizon=12)
         forecast_rainfall_mm = [f["predicted_rainfall_mm"] for f in ml_result["forecast_12_months"]]
 
         sim_result = run_simulation(
@@ -320,6 +348,8 @@ def results_dashboard():
         historical_stats=ml_result["historical_stats"],
         ml_metrics=ml_result["metrics"],
         feature_importances=ml_result.get("feature_importances", {}),
+        runoff_coeffs=RUNOFF_COEFFICIENTS,
+        dataset_source="Regional Monthly Rainfall Climatology (data/rainfall_data.csv & SQLite HistoricalRainfall)",
     )
 
 
@@ -357,35 +387,39 @@ def api_simulate():
     5. Persists simulation in SQLite
     """
     try:
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
 
-        # Parse inputs
-        location = str(data.get("location", "Belagavi / Chikodi")).strip()
-        roof_area = float(data.get("roof_area", 120.0))
-        roof_material = str(data.get("roof_material", "Concrete / RCC Slab")).strip()
-        runoff_coeff = float(data.get("runoff_coefficient", RUNOFF_COEFFICIENTS.get(roof_material, 0.85)))
-        num_users = int(data.get("num_users", 4))
-        daily_req = float(data.get("daily_requirement", 135.0))
-        tank_capacity = float(data.get("tank_capacity", 5000.0))
-        tanker_cost_per_1000l = float(data.get("tanker_cost_per_1000l", 150.0))
-        scenario_name = str(data.get("scenario_name", "")).strip()
+        # Parse & validate inputs cleanly (return 400 on bad input, never 500)
+        try:
+            location = str(data.get("location", "Belagavi / Chikodi")).strip()
+            roof_area = _parse_finite_float(data.get("roof_area", 120.0), "Rooftop area", default=120.0)
+            roof_material = str(data.get("roof_material", "Concrete / RCC Slab")).strip()
+            default_coeff = RUNOFF_COEFFICIENTS.get(roof_material, 0.85)
+            runoff_coeff = _parse_finite_float(data.get("runoff_coefficient", default_coeff), "Runoff coefficient", default=default_coeff)
+            num_users = _parse_finite_int(data.get("num_users", 4), "Number of users", default=4)
+            daily_req = _parse_finite_float(data.get("daily_requirement", 135.0), "Daily water requirement", default=135.0)
+            tank_capacity = _parse_finite_float(data.get("tank_capacity", 5000.0), "Storage tank capacity", default=5000.0)
+            tanker_cost_per_1000l = _parse_finite_float(data.get("tanker_cost_per_1000l", 150.0), "Tanker cost", default=150.0)
+            scenario_name = str(data.get("scenario_name", "")).strip()
 
-        # Validation
-        if roof_area <= 0:
-            return jsonify({"status": "error", "message": "Rooftop area must be greater than 0 m²."}), 400
-        if num_users <= 0:
-            return jsonify({"status": "error", "message": "Number of users must be at least 1."}), 400
-        if daily_req <= 0:
-            return jsonify({"status": "error", "message": "Daily water requirement must be greater than 0 Litres."}), 400
-        if tank_capacity < 0:
-            return jsonify({"status": "error", "message": "Storage tank capacity cannot be negative."}), 400
-        if tanker_cost_per_1000l <= 0:
-            return jsonify({"status": "error", "message": "Tanker cost must be greater than 0."}), 400
-        if not (0.1 <= runoff_coeff <= 1.0):
-            return jsonify({"status": "error", "message": "Runoff coefficient must be between 0.1 and 1.0."}), 400
+            if roof_area <= 0 or roof_area > 10_000_000:
+                raise ValueError("Rooftop area must be between 1 and 10,000,000 m².")
+            if num_users <= 0 or num_users > 1_000_000:
+                raise ValueError("Number of users must be at least 1.")
+            if daily_req <= 0 or daily_req > 100_000:
+                raise ValueError("Daily water requirement must be greater than 0 Litres.")
+            if tank_capacity < 0 or tank_capacity > 100_000_000:
+                raise ValueError("Storage tank capacity cannot be negative.")
+            if tanker_cost_per_1000l <= 0 or tanker_cost_per_1000l > 1_000_000:
+                raise ValueError("Tanker cost must be greater than 0.")
+            if not (0.1 <= runoff_coeff <= 1.0):
+                raise ValueError("Runoff coefficient must be between 0.1 and 1.0.")
 
-        # Step 1: Execute Machine Learning Forecasting
-        ml_result = train_and_forecast_rainfall(region=location, forecast_horizon=12)
+            # Step 1: Execute Machine Learning Forecasting
+            ml_result = train_and_forecast_rainfall(region=location, forecast_horizon=12)
+        except ValueError as err:
+            return jsonify({"status": "error", "message": str(err)}), 400
+
         forecast_rainfall_mm = [f["predicted_rainfall_mm"] for f in ml_result["forecast_12_months"]]
 
         # Step 2: Hydrological Water Balance Simulation

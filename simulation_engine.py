@@ -15,6 +15,7 @@ RUNOFF_COEFFICIENTS = {
     "Concrete / RCC Slab": 0.85,
     "Galvanized Metal Sheet": 0.90,
     "Clay / Concrete Tiles": 0.75,
+    "Asbestos / Other": 0.70,
     "Brick Paved / Terracotta": 0.65
 }
 

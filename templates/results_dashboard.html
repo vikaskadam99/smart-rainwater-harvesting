@@ -933,43 +933,64 @@
             </article>
         </div>
 
-        <!-- Expandable Formula Breakdown & ML Model Details Badges -->
-        <div class="bento-details-grid">
-            <details class="bento-drawer">
-                <summary>
-                    <span><i class="fas fa-square-root-variable" style="color:#38bdf8;"></i> Formula Breakdown (Live Substituted Equations)</span>
-                    <span class="bento-pill">Verify Math <i class="fas fa-chevron-down"></i></span>
-                </summary>
-                <div class="bento-drawer-body">
-                    <div class="bento-formula-box">
-                        Harvested Water (L) = R &times; A &times; C<br>
-                        = {{ '%.1f'|format(sim.annual_rainfall_forecast) }} mm &times; {{ '%.1f'|format(sim.roof_area) }} m² &times; {{ '%.2f'|format(sim.runoff_coefficient) }} = <strong>{{ '{:,.0f}'.format(sim.total_annual_harvest) }} L/year</strong>
+        <!-- Collapsible Engineering Methodology & Standards Justification Section -->
+        <details class="bento-drawer" style="margin-top:1.25rem; border-color:rgba(56,189,248,0.28);">
+            <summary>
+                <span><i class="fas fa-book-open" style="color:#38bdf8;"></i> Engineering Methodology &amp; Standards Justification (BIS IS 15797:2008)</span>
+                <span class="bento-pill">View Calculation Proof &amp; Model Transparency <i class="fas fa-chevron-down"></i></span>
+            </summary>
+            <div class="bento-drawer-body">
+                <div class="bento-details-grid" style="margin-top:0;">
+                    <!-- 1. Live Formula Substitution Breakdown -->
+                    <div class="bento-drawer" style="background:rgba(2,6,23,0.45);">
+                        <h4 style="margin:0 0 0.65rem; font-size:0.92rem; color:#f8fafc;">
+                            <i class="fas fa-square-root-variable" style="color:#38bdf8;"></i> Live Formula Substitution Breakdown
+                        </h4>
+                        <div class="bento-formula-box">
+                            Harvested Water = Rainfall (R) &times; Rooftop Area (A) &times; Runoff Coefficient (C)<br>
+                            = {{ '%.1f'|format(sim.annual_rainfall_forecast) }} mm &times; {{ '%.1f'|format(sim.roof_area) }} m² &times; {{ '%.2f'|format(sim.runoff_coefficient) }} = <strong>{{ '{:,.0f}'.format(sim.total_annual_harvest) }} Litres/yr</strong>
+                        </div>
+                        <div class="bento-formula-box">
+                            Daily Water Demand = Users (N) &times; Daily Consumption (D)<br>
+                            = {{ sim.num_users }} users &times; {{ '%.1f'|format(sim.daily_requirement) }} L/day = <strong>{{ '{:,.0f}'.format(sim.num_users * sim.daily_requirement) }} Litres/day</strong>
+                            ({{ '{:,.0f}'.format(sim.total_annual_demand) }} Litres/yr)
+                        </div>
+                        <p style="margin:0.55rem 0 0; font-size:0.8rem; color:#cbd5e1;">
+                            <strong>Selected Catchment:</strong> {{ sim.roof_material }} (<strong>C = {{ '%.2f'|format(sim.runoff_coefficient) }}</strong>) per
+                            <strong>BIS IS 15797:2008</strong> &amp; CGWB rooftop harvesting guidelines (Concrete/RCC = 0.85, Metal Sheet = 0.90, Tiles = 0.75, Asbestos/Other = 0.70, Brick = 0.65).
+                        </p>
                     </div>
-                    <div class="bento-formula-box" style="margin-bottom:0;">
-                        Water Demand (L) = N &times; D &times; Days<br>
-                        = {{ sim.num_users }} users &times; {{ '%.1f'|format(sim.daily_requirement) }} L/day &times; 365 days = <strong>{{ '{:,.0f}'.format(sim.total_annual_demand) }} L/year</strong>
-                    </div>
-                </div>
-            </details>
 
-            <details class="bento-drawer">
-                <summary>
-                    <span><i class="fas fa-brain" style="color:#c084fc;"></i> Model Details ({{ ml_metrics.model_name }})</span>
-                    <span class="bento-pill">R² {{ ml_metrics.r2_score }} <i class="fas fa-chevron-down"></i></span>
-                </summary>
-                <div class="bento-drawer-body">
-                    <div class="bento-formula-box" style="color:#e9d5ff; border-color:rgba(192,132,252,0.3);">
-                        ŷ(t) = (1 / {{ ml_metrics.n_estimators }}) &Sigma; T_b(month, sin_m, cos_m, year, lag_1, lag_2, lag_3, lag_12, rolling_mean_3, rolling_std_3, rolling_mean_12)
-                    </div>
-                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; font-size:0.8rem;">
-                        <span><strong>R² Score:</strong> {{ ml_metrics.r2_score }}</span>
-                        <span><strong>MAE:</strong> {{ ml_metrics.mae_mm }} mm</span>
-                        <span><strong>RMSE:</strong> {{ ml_metrics.rmse_mm }} mm</span>
-                        <span><strong>Horizon:</strong> 12-Month Recursive Forecast</span>
+                    <!-- 2. Predictive Model & Data Justification Badge -->
+                    <div class="bento-drawer" style="background:rgba(2,6,23,0.45);">
+                        <h4 style="margin:0 0 0.65rem; font-size:0.92rem; color:#f8fafc;">
+                            <i class="fas fa-brain" style="color:#c084fc;"></i> Model &amp; Data Transparency
+                        </h4>
+                        <div class="bento-formula-box" style="color:#e9d5ff; border-color:rgba(192,132,252,0.3);">
+                            Algorithm: {{ ml_metrics.model_name }} (Scikit-learn, {{ ml_metrics.n_estimators }} trees)<br>
+                            ŷ(t) = (1 / {{ ml_metrics.n_estimators }}) &Sigma; T_b(month, sin_m, cos_m, year, lag_1..12, rolling_stats)
+                        </div>
+                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.65rem;">
+                            <span class="bento-pill">R²: {{ ml_metrics.r2_score }}</span>
+                            <span class="bento-pill">MAE: {{ ml_metrics.mae_mm }} mm</span>
+                            <span class="bento-pill">RMSE: {{ ml_metrics.rmse_mm }} mm</span>
+                            <span class="bento-pill">{{ historical_stats.years_recorded if historical_stats else '10+' }} Yrs History</span>
+                        </div>
+                        <p style="margin:0; font-size:0.8rem; color:#cbd5e1;">
+                            <strong>Dataset Source:</strong> {{ dataset_source or 'Regional Historical Rainfall Dataset (data/rainfall_data.csv)' }} for <strong>{{ sim.location }}</strong> ({{ ml_metrics.evaluation_horizon }}).
+                        </p>
                     </div>
                 </div>
-            </details>
-        </div>
+
+                <!-- 3. Assumptions & Scope Note -->
+                <div style="margin-top:0.9rem; padding:0.75rem 1rem; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(251,191,36,0.3); font-size:0.8rem; color:#fde68a; display:flex; align-items:flex-start; gap:0.6rem;">
+                    <i class="fas fa-circle-info" style="margin-top:2px; flex-shrink:0;"></i>
+                    <span>
+                        <strong>Assumptions &amp; Scope Note:</strong> Forecasts and water-balance outputs are data-driven estimates for decision support and storage tank sizing. They account for standard rooftop collection efficiency (<em>C</em>) and continuous monthly mass-balance drawdown without physical IoT sensor hardware.
+                    </span>
+                </div>
+            </div>
+        </details>
     </div>
 </section>
 
@@ -1038,9 +1059,15 @@
             </div>
         </div>
 
-        <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.3s;">
-            <h3 class="bento-chart-title"><i class="fas fa-chart-line" style="color:#34d399;"></i> ML Rainfall Forecast (24-Mo History vs. 12-Mo Prediction)</h3>
-            <div class="chart-box"><canvas id="chartRainfallForecastCanvas"></canvas></div>
+        <div class="bento-charts-grid-2" style="margin-bottom:0;">
+            <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.3s;">
+                <h3 class="bento-chart-title"><i class="fas fa-cloud-showers-heavy" style="color:#fbbf24;"></i> Historical Monthly Rainfall Trend (10-Yr Mean, mm)</h3>
+                <div class="chart-box"><canvas id="chartHistoricalTrendCanvas"></canvas></div>
+            </div>
+            <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.45s;">
+                <h3 class="bento-chart-title"><i class="fas fa-chart-line" style="color:#34d399;"></i> ML Rainfall Forecast (24-Mo History vs. 12-Mo Prediction)</h3>
+                <div class="chart-box"><canvas id="chartRainfallForecastCanvas"></canvas></div>
+            </div>
         </div>
     </div>
 </section>
@@ -1144,12 +1171,14 @@
 <script type="application/json" id="dashboard-chart-data">{{ {
     "monthlyResults": monthly_results,
     "historicalRecent": historical_recent,
+    "monthlyAverages": (historical_stats.monthly_averages if historical_stats and historical_stats.monthly_averages else []),
     "tankCapacity": sim.tank_capacity
 } | tojson }}</script>
 <script>
 const dashboardData = JSON.parse(document.getElementById("dashboard-chart-data").textContent);
 const monthlyResults = dashboardData.monthlyResults;
 const historicalRecent = dashboardData.historicalRecent;
+const monthlyAverages = dashboardData.monthlyAverages || [];
 const tankCapacity = dashboardData.tankCapacity;
 
 const darkChartOptions = {
@@ -1232,7 +1261,25 @@ const chartRainfallForecast = new Chart(document.getElementById("chartRainfallFo
     options: darkChartOptions
 });
 
-const dashboardCharts = [chartSupplyDemand, chartStorageDynamics, chartRainfallForecast];
+const chartHistoricalTrend = new Chart(document.getElementById("chartHistoricalTrendCanvas"), {
+    type: "bar",
+    data: {
+        labels: monthlyAverages.map(m => m.month),
+        datasets: [
+            {
+                label: "10-Yr Monthly Mean Rainfall (mm)",
+                data: monthlyAverages.map(m => m.mean_mm),
+                backgroundColor: "rgba(251, 191, 36, 0.8)",
+                borderColor: "#fbbf24",
+                borderWidth: 1,
+                borderRadius: 6
+            }
+        ]
+    },
+    options: darkChartOptions
+});
+
+const dashboardCharts = [chartSupplyDemand, chartStorageDynamics, chartHistoricalTrend, chartRainfallForecast];
 
 function switchResultsView(viewKey) {
     let targetSection = null;

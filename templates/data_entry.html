@@ -241,7 +241,7 @@ document.getElementById("roofMaterialSelect").addEventListener("change", e => {
     document.getElementById("runoffValDisplay").textContent = Number(opt.dataset.coeff || 0.85).toFixed(2);
     updateLivePreview();
 });
-updateLivePreview();
+document.getElementById("roofMaterialSelect").dispatchEvent(new Event("change"));
 
 function applyDataEntryPreset(preset) {
     document.getElementById("locationSelect").value = preset.location;

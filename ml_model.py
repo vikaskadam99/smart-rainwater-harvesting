@@ -126,6 +126,10 @@ def calculate_regional_rainfall_statistics(region_df: pd.DataFrame) -> Dict[str,
             "winter_pct": round(winter_pct, 1),
         },
         "yoy_trend_pct": round(yoy_trend_pct, 2),
+        "monthly_averages": [
+            {"month": MONTH_NAMES_SHORT[i], "mean_mm": round(float(monthly_means_np[i]), 1)}
+            for i in range(12)
+        ],
         "years_recorded": int(len(annual_totals_series)),
         "analytics_engine": "Pandas & NumPy Vectorized Pipeline"
     }
@@ -233,8 +237,11 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
     X = feature_df[FEATURE_COLS]
     y = feature_df["rainfall_mm"]
 
-    # Model evaluation split (test on last 24 months = 2 years)
-    test_size = min(24, len(feature_df) // 4)
+    if len(feature_df) < 2:
+        raise ValueError(f"Insufficient historical data for '{region}' to train ML model (need at least 14 monthly records).")
+
+    # Model evaluation split (test on last 24 months = 2 years, or at least 1 sample)
+    test_size = max(1, min(24, len(feature_df) // 4))
     X_train, X_test = X.iloc[:-test_size], X.iloc[-test_size:]
     y_train, y_test = y.iloc[:-test_size], y.iloc[-test_size:]
 
