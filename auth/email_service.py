@@ -11,12 +11,16 @@ Features:
 """
 
 import html
+import json
 import logging
+import os
 import re
 import smtplib
 import socket
 import ssl
 import time
+import urllib.error
+import urllib.request
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, make_msgid
@@ -156,6 +160,65 @@ def send_email(
         return res
 
     from config import _is_placeholder
+    resend_api_key = (os.environ.get("RESEND_API_KEY") or _get_cfg("RESEND_API_KEY", "") or "").strip()
+
+    if not suppress and resend_api_key:
+        resend_from = (os.environ.get("RESEND_FROM_EMAIL") or "Smart RWH <onboarding@resend.dev>").strip()
+        payload = {
+            "from": resend_from,
+            "to": [recipient],
+            "subject": subject,
+            "html": html_body or f"<p>{html.escape(text_body)}</p>",
+            "text": text_body,
+        }
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {resend_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Smart-RWH-System/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                resp_body = resp.read().decode("utf-8", errors="replace")
+                resp_json = json.loads(resp_body) if resp_body else {}
+                resend_id = resp_json.get("id")
+                _log_email_event(event_type, recipient, "resend_accepted", True, None, resend_id, f"HTTP {resp.status} Accepted by Resend")
+                return {
+                    "success": True,
+                    "delivery_status": "resend_accepted",
+                    "error_code": None,
+                    "message_id": resend_id,
+                    "provider_response": f"HTTP {resp.status} Accepted by Resend",
+                    "user_message": "Email accepted by Resend API for delivery.",
+                }
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")[:200]
+            logger.warning("Resend API HTTP %s for %s: %s", exc.code, mask_email(recipient), err_body)
+            _log_email_event(event_type, recipient, "send_failed", False, f"RESEND_HTTP_{exc.code}", None, err_body)
+            return {
+                "success": False,
+                "delivery_status": "send_failed",
+                "error_code": f"RESEND_HTTP_{exc.code}",
+                "message_id": None,
+                "provider_response": err_body,
+                "user_message": "Email service unavailable, please try again later.",
+            }
+        except Exception as exc:
+            logger.warning("Resend API transport error for %s: %s", mask_email(recipient), str(exc))
+            _log_email_event(event_type, recipient, "send_failed", False, "RESEND_TRANSPORT_ERROR", None, str(exc)[:200])
+            return {
+                "success": False,
+                "delivery_status": "send_failed",
+                "error_code": "RESEND_TRANSPORT_ERROR",
+                "message_id": None,
+                "provider_response": str(exc)[:200],
+                "user_message": "Email service unavailable, please try again later.",
+            }
+
     if not suppress and (_is_placeholder(username) or _is_placeholder(password) or _is_placeholder(sender_email)):
         res = {
             "success": False,
@@ -293,12 +356,12 @@ def send_verification_email(recipient_email: str, otp: str, purpose: str = "regi
     """Send 6-digit registration or password-reset OTP email."""
     safe_otp = html.escape(otp)
     if purpose == "password_reset":
-        subject = "Password Reset OTP - Smart Rainwater Harvesting System"
+        subject = "Password Reset OTP - Your Smart RWH Verification Code"
         heading = "Password Reset Verification"
         subtitle = "Use the 6-digit code below to verify your identity and reset your password."
         event_type = "password_reset_otp"
     else:
-        subject = "Verify Your Email - Smart Rainwater Harvesting System"
+        subject = "Your Smart RWH Verification Code"
         heading = "Verify Your Email Address"
         subtitle = "Use the verification code below to complete your account registration."
         event_type = "registration_otp"
@@ -306,13 +369,14 @@ def send_verification_email(recipient_email: str, otp: str, purpose: str = "regi
     text_body = (
         f"Smart Rainwater Harvesting and Water Demand Management System\n"
         f"{heading}\n\n"
-        f"Your 6-digit verification code is: {otp}\n"
+        f"Your 6-digit OTP is: {otp}\n"
         f"This code expires in {Config.OTP_EXPIRY_MINUTES} minutes.\n"
         f"For your security, do not share this code with anyone."
     )
     body_html = f"""
         <p style="font-size: 14px; color: #334155;">{html.escape(subtitle)}</p>
-        <div style="margin: 22px 0; text-align: center; background: #ecfdf5; border: 1px dashed #10b981; border-radius: 8px; padding: 16px;">
+        <p style="font-size: 15px; color: #0f172a; margin: 12px 0;">Your 6-digit OTP is: <strong>{safe_otp}</strong></p>
+        <div style="margin: 18px 0; text-align: center; background: #ecfdf5; border: 1px dashed #10b981; border-radius: 8px; padding: 16px;">
             <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #065f46; font-family: monospace;">{safe_otp}</span>
         </div>
         <p style="font-size: 13px; color: #475569;">This verification code expires in <strong>{Config.OTP_EXPIRY_MINUTES} minutes</strong> and can only be used once.</p>
