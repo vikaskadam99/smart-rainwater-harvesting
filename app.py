@@ -222,9 +222,10 @@ def data_entry():
     locs = get_available_locations()
     if request.method == "POST":
         validate_csrf_token()
-        location = str(request.form.get("location", "Belagavi / Chikodi")).strip()
+        location = str(request.form.get("region") or request.form.get("location") or "Belagavi / Chikodi").strip()
         roof_material = str(request.form.get("roof_material", "Concrete / RCC Slab")).strip()
         scenario_name = str(request.form.get("scenario_name", "")).strip()
+        raw_custom_rain = request.form.get("custom_annual_rainfall", "").strip()
 
         try:
             roof_area = _parse_finite_float(request.form.get("roof_area"), "Rooftop Area", default=120.0)
@@ -232,6 +233,11 @@ def data_entry():
             daily_req = _parse_finite_float(request.form.get("daily_requirement"), "Daily Water Requirement", default=135.0)
             tank_capacity = _parse_finite_float(request.form.get("tank_capacity"), "Storage Tank Capacity", default=5000.0)
             tanker_cost = _parse_finite_float(request.form.get("tanker_cost_per_1000l"), "Water Tanker Cost", default=150.0)
+            custom_annual_rainfall = None
+            if raw_custom_rain:
+                custom_annual_rainfall = _parse_finite_float(raw_custom_rain, "Custom Annual Rainfall")
+                if custom_annual_rainfall <= 0 or custom_annual_rainfall > 15000:
+                    raise ValueError("Custom annual rainfall must be between 1 and 15,000 mm.")
 
             if roof_area <= 0 or roof_area > 10_000_000:
                 raise ValueError("Rooftop area must be between 1 and 10,000,000 m².")
@@ -245,7 +251,12 @@ def data_entry():
                 raise ValueError("Tanker cost must be greater than 0.")
 
             runoff_coeff = RUNOFF_COEFFICIENTS.get(roof_material, 0.85)
-            ml_result = train_and_forecast_rainfall(region=location, forecast_horizon=12)
+            ml_result = train_and_forecast_rainfall(
+                region=location,
+                forecast_horizon=12,
+                custom_annual_rainfall_mm=custom_annual_rainfall,
+            )
+            location = ml_result["region"]
         except ValueError as err:
             flash(str(err), "danger")
             return redirect(url_for("data_entry"))
@@ -300,8 +311,13 @@ def data_entry():
         db.session.commit()
 
         session["last_simulation_id"] = sim_record.id
+        custom_map = dict(session.get("custom_annual_rainfall_map") or {})
+        if custom_annual_rainfall is not None:
+            custom_map[str(sim_record.id)] = custom_annual_rainfall
+        session["custom_annual_rainfall_map"] = custom_map
         session["last_inputs"] = {
             "location": location,
+            "custom_annual_rainfall": custom_annual_rainfall or "",
             "roof_area": roof_area,
             "roof_material": roof_material,
             "num_users": num_users,
@@ -338,7 +354,13 @@ def results_dashboard():
         return redirect(url_for("data_entry"))
 
     session["last_simulation_id"] = sim.id
-    ml_result = train_and_forecast_rainfall(region=sim.location, forecast_horizon=12)
+    custom_map = session.get("custom_annual_rainfall_map") or {}
+    custom_rain = custom_map.get(str(sim.id))
+    ml_result = train_and_forecast_rainfall(
+        region=sim.location,
+        forecast_horizon=12,
+        custom_annual_rainfall_mm=custom_rain,
+    )
     return render_template(
         "results_dashboard.html",
         sim=sim,
@@ -348,6 +370,9 @@ def results_dashboard():
         historical_stats=ml_result["historical_stats"],
         ml_metrics=ml_result["metrics"],
         feature_importances=ml_result.get("feature_importances", {}),
+        location_source=ml_result.get("location_source", "Historical Dataset"),
+        predicted_peak_month=ml_result.get("predicted_peak_month", "--"),
+        predicted_peak_mm=ml_result.get("predicted_peak_mm", 0.0),
         runoff_coeffs=RUNOFF_COEFFICIENTS,
         dataset_source="Regional Monthly Rainfall Climatology (data/rainfall_data.csv & SQLite HistoricalRainfall)",
     )

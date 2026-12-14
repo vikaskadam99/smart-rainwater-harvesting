@@ -758,6 +758,71 @@
     </div>
 </div>
 
+<!-- Location Climate & Prediction Summary Banner -->
+{% set hist_mean = historical_stats.mean_annual_rainfall_mm if historical_stats and historical_stats.mean_annual_rainfall_mm else 0 %}
+{% set yoy_vs_avg = (((sim.annual_rainfall_forecast - hist_mean) / hist_mean) * 100) if hist_mean else 0 %}
+<div class="bento-aurora-stage" style="margin-bottom:1.25rem; padding:1.25rem 1.4rem;">
+    <div class="bento-stage-header" style="margin-bottom:0.9rem;">
+        <h2 class="bento-stage-title" style="font-size:1.1rem;">
+            <i class="fas fa-location-dot" style="color:#38bdf8;"></i>
+            Location Climate &amp; Prediction Summary: {{ sim.location }}
+        </h2>
+        <span class="bento-pill">
+            <span class="bento-pill-dot"></span>
+            {{ location_source or 'Historical Dataset' }}
+        </span>
+    </div>
+    <div class="bento-details-grid" style="margin-top:0;">
+        <div class="bento-glass-panel" style="padding:1rem 1.15rem; border-radius:18px;">
+            <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#fbbf24; margin-bottom:0.55rem;">
+                <i class="fas fa-clock-rotate-left"></i> Previous (Historical) Rainfall Insights &mdash; {{ sim.location }}
+            </div>
+            <div class="bento-trend-grid" style="margin-bottom:0; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.65rem;">
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">10-Year Annual Avg</div>
+                    <div class="t-val">{{ hist_mean }} mm</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Previous Year ({{ historical_stats.previous_year if historical_stats else '2025' }})</div>
+                    <div class="t-val">{{ historical_stats.previous_year_rainfall_mm if historical_stats else '--' }} mm</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Peak Monsoon Month</div>
+                    <div class="t-val">{{ historical_stats.peak_monsoon_month if historical_stats else '--' }}</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Driest Month</div>
+                    <div class="t-val">{{ historical_stats.driest_month if historical_stats else '--' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bento-glass-panel" style="padding:1rem 1.15rem; border-radius:18px;">
+            <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#34d399; margin-bottom:0.55rem;">
+                <i class="fas fa-wand-magic-sparkles"></i> Future Predicted Rainfall (Next 12 Months) &mdash; {{ sim.location }}
+            </div>
+            <div class="bento-trend-grid" style="margin-bottom:0; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.65rem;">
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">ML Predicted Annual</div>
+                    <div class="t-val">{{ '%.1f'|format(sim.annual_rainfall_forecast) }} mm</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Predicted Peak Month</div>
+                    <div class="t-val">{{ predicted_peak_month or '--' }} ({{ '%.0f'|format(predicted_peak_mm or 0) }} mm)</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Expected Harvestable Water</div>
+                    <div class="t-val">{{ '{:,.0f}'.format(sim.total_annual_harvest) }} L</div>
+                </div>
+                <div class="bento-trend-stat" style="padding:0.65rem 0.8rem;">
+                    <div class="t-label">Change vs. 10-Yr Avg</div>
+                    <div class="t-val" style="color:{{ '#6ee7b7' if yoy_vs_avg >= 0 else '#fda4af' }};">{{ '%+.1f'|format(yoy_vs_avg) }}%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Clickable 4-View Navigation Bar -->
 <nav class="results-subnav" role="tablist" aria-label="Results Dashboard Views">
     <button type="button" class="results-tab-btn active" role="tab" aria-selected="true" data-view="overview" onclick="switchResultsView('overview')">
@@ -1061,11 +1126,11 @@
 
         <div class="bento-charts-grid-2" style="margin-bottom:0;">
             <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.3s;">
-                <h3 class="bento-chart-title"><i class="fas fa-cloud-showers-heavy" style="color:#fbbf24;"></i> Historical Monthly Rainfall Trend (10-Yr Mean, mm)</h3>
+                <h3 class="bento-chart-title"><i class="fas fa-cloud-showers-heavy" style="color:#fbbf24;"></i> {{ sim.location }}: Previous Years Monthly Trend (mm)</h3>
                 <div class="chart-box"><canvas id="chartHistoricalTrendCanvas"></canvas></div>
             </div>
             <div class="bento-chart-card bento-anim-item" style="animation-delay: 0.45s;">
-                <h3 class="bento-chart-title"><i class="fas fa-chart-line" style="color:#34d399;"></i> ML Rainfall Forecast (24-Mo History vs. 12-Mo Prediction)</h3>
+                <h3 class="bento-chart-title"><i class="fas fa-chart-line" style="color:#34d399;"></i> {{ sim.location }}: ML Rainfall Forecast (Past 24-Mo vs. Next 12-Mo)</h3>
                 <div class="chart-box"><canvas id="chartRainfallForecastCanvas"></canvas></div>
             </div>
         </div>
@@ -1169,6 +1234,7 @@
 
 {% block extra_scripts %}
 <script type="application/json" id="dashboard-chart-data">{{ {
+    "locationName": sim.location,
     "monthlyResults": monthly_results,
     "historicalRecent": historical_recent,
     "monthlyAverages": (historical_stats.monthly_averages if historical_stats and historical_stats.monthly_averages else []),
@@ -1176,6 +1242,7 @@
 } | tojson }}</script>
 <script>
 const dashboardData = JSON.parse(document.getElementById("dashboard-chart-data").textContent);
+const locationName = dashboardData.locationName || "Selected Location";
 const monthlyResults = dashboardData.monthlyResults;
 const historicalRecent = dashboardData.historicalRecent;
 const monthlyAverages = dashboardData.monthlyAverages || [];
@@ -1254,8 +1321,8 @@ const chartRainfallForecast = new Chart(document.getElementById("chartRainfallFo
     data: {
         labels: allLabels,
         datasets: [
-            { label: "Historical Rainfall (mm)", data: histSeries, borderColor: "#94a3b8", tension: 0.25 },
-            { label: "ML Predicted Rainfall (mm)", data: predSeries, borderColor: "#38bdf8", backgroundColor: "rgba(56, 189, 248, 0.22)", fill: true, tension: 0.35 }
+            { label: `${locationName} Historical Rainfall (mm)`, data: histSeries, borderColor: "#94a3b8", tension: 0.25 },
+            { label: `${locationName} ML Predicted Rainfall (mm)`, data: predSeries, borderColor: "#38bdf8", backgroundColor: "rgba(56, 189, 248, 0.22)", fill: true, tension: 0.35 }
         ]
     },
     options: darkChartOptions
@@ -1267,7 +1334,7 @@ const chartHistoricalTrend = new Chart(document.getElementById("chartHistoricalT
         labels: monthlyAverages.map(m => m.month),
         datasets: [
             {
-                label: "10-Yr Monthly Mean Rainfall (mm)",
+                label: `${locationName} Historical Monthly Mean (mm)`,
                 data: monthlyAverages.map(m => m.mean_mm),
                 backgroundColor: "rgba(251, 191, 36, 0.8)",
                 borderColor: "#fbbf24",

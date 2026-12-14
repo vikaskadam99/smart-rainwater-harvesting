@@ -43,20 +43,33 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="grid-2">
-            <!-- Target Region -->
+            <!-- Target Region / City / Town (Searchable + Manual Entry) -->
             <div class="form-group">
-                <label for="locationSelect"><i class="fas fa-map-marker-alt text-primary"></i> Target Region / District *</label>
-                <select id="locationSelect" name="location" class="form-control" required>
+                <label for="regionInput"><i class="fas fa-map-marker-alt text-primary"></i> Target City / Town / Region *</label>
+                <input type="text" id="regionInput" name="region" list="region-suggestions" class="form-control" required
+                       autocomplete="off"
+                       value="{{ last_inputs.get('location', 'Belagavi / Chikodi') }}"
+                       placeholder="Search city/town (e.g., Chikkodi, Nippani) or type any town manually...">
+                <datalist id="region-suggestions">
                     {% for loc in locations %}
-                    <option value="{{ loc.region }}"
-                            data-mean="{{ loc.historical_stats.mean_annual_rainfall_mm }}"
-                            data-std="{{ loc.historical_stats.std_annual_rainfall_mm }}"
-                            data-peak="{{ loc.historical_stats.peak_monsoon_month_short }} ({{ '%.0f'|format(loc.historical_stats.peak_monsoon_mean_mm) }} mm)"
-                            {% if last_inputs.get('location', 'Belagavi / Chikodi') == loc.region %}selected{% endif %}>
-                        {{ loc.region }} ({{ loc.state }}) - Avg: {{ loc.avg_annual_rainfall_mm }} mm
-                    </option>
+                    <option value="{{ loc.region }}">{{ loc.region }} ({{ loc.state }}) — Avg: {{ loc.avg_annual_rainfall_mm }} mm</option>
                     {% endfor %}
-                </select>
+                </datalist>
+
+                <div id="regionRecommendations" style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.5rem;"></div>
+
+                <div id="customRainfallGroup" style="display:none; margin-top:0.65rem; padding:0.7rem 0.85rem; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe;">
+                    <label for="customRainfallInput" style="font-size:0.8rem; font-weight:700; color:#1e40af; display:block; margin-bottom:0.3rem;">
+                        <i class="fas fa-cloud-rain"></i> Estimated Annual Rainfall for Custom Town (mm) &mdash; optional
+                    </label>
+                    <input type="number" id="customRainfallInput" name="custom_annual_rainfall" min="50" max="15000" step="any"
+                           value="{{ last_inputs.get('custom_annual_rainfall', '') }}"
+                           placeholder="e.g., 880" class="form-control form-control-sm">
+                    <div class="field-hint" style="margin-top:0.3rem; color:#1e3a8a;">
+                        Leave blank to use regional baseline ~880 mm for historical &amp; ML forecasting
+                    </div>
+                </div>
+
                 <div class="stats-badge-widget" id="statsBadgeWidget">
                     <div class="stats-badge-header">
                         <span class="badge-tag"><i class="fas fa-chart-line"></i> Historical Rainfall Stats (Pandas &amp; NumPy)</span>
@@ -184,7 +197,10 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script type="application/json" id="locations-json">{{ locations | tojson }}</script>
 <script>
+const LOCATIONS_DATA = JSON.parse(document.getElementById("locations-json").textContent || "[]");
+
 const pairs = [
     { range: "roofAreaRange", num: "roofAreaInput", display: "roofAreaDisplay", suffix: " m²" },
     { range: "numUsersRange", num: "numUsersInput", display: "numUsersDisplay", suffix: " Persons" },
@@ -225,15 +241,67 @@ function updateLivePreview() {
     document.getElementById("previewTankDays").textContent = `${days.toFixed(1)} Days`;
 }
 
-function updateLocStats() {
-    const sel = document.getElementById("locationSelect");
-    const opt = sel.options[sel.selectedIndex];
-    if (!opt) return;
-    document.getElementById("stat10YrMean").textContent = (opt.dataset.mean || "--") + " mm";
-    document.getElementById("statPeakMonth").textContent = opt.dataset.peak || "--";
-    document.getElementById("stat10YrStd").textContent = "± " + (opt.dataset.std || "--") + " mm";
+function findLocationMatch(query) {
+    const q = (query || "").trim().toLowerCase();
+    if (!q) return null;
+    const exact = LOCATIONS_DATA.find(l => l.region.toLowerCase() === q);
+    if (exact) return exact;
+    return LOCATIONS_DATA.find(l => l.region.toLowerCase().split("(")[0].trim() === q) || null;
 }
-document.getElementById("locationSelect").addEventListener("change", updateLocStats);
+
+function renderRegionRecommendations(query) {
+    const box = document.getElementById("regionRecommendations");
+    if (!box) return;
+    const q = (query || "").trim().toLowerCase();
+    const matches = (q
+        ? LOCATIONS_DATA.filter(l => l.region.toLowerCase().includes(q) || (l.state || "").toLowerCase().includes(q))
+        : LOCATIONS_DATA
+    ).slice(0, 6);
+
+    box.innerHTML = "";
+    matches.forEach(loc => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.style.cssText = "border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; font-size:0.75rem; font-weight:600; padding:0.25rem 0.55rem; border-radius:9999px; cursor:pointer;";
+        chip.textContent = `${loc.region} — Avg: ${loc.avg_annual_rainfall_mm} mm`;
+        chip.addEventListener("click", () => {
+            document.getElementById("regionInput").value = loc.region;
+            updateLocStats();
+            renderRegionRecommendations(loc.region);
+        });
+        box.appendChild(chip);
+    });
+}
+
+function updateLocStats() {
+    const inputEl = document.getElementById("regionInput");
+    const customGroup = document.getElementById("customRainfallGroup");
+    const customRainVal = parseFloat((document.getElementById("customRainfallInput") || {}).value);
+    const val = (inputEl ? inputEl.value : "").trim();
+    const matched = findLocationMatch(val);
+
+    if (matched && matched.historical_stats) {
+        if (customGroup) customGroup.style.display = "none";
+        document.getElementById("stat10YrMean").textContent = matched.historical_stats.mean_annual_rainfall_mm + " mm";
+        document.getElementById("statPeakMonth").textContent = `${matched.historical_stats.peak_monsoon_month_short} (${Math.round(matched.historical_stats.peak_monsoon_mean_mm)} mm)`;
+        document.getElementById("stat10YrStd").textContent = "± " + matched.historical_stats.std_annual_rainfall_mm + " mm";
+    } else {
+        if (customGroup) customGroup.style.display = val ? "block" : "none";
+        const est = (!isNaN(customRainVal) && customRainVal > 0) ? customRainVal : 880;
+        document.getElementById("stat10YrMean").textContent = `${est.toFixed(1)} mm (Baseline)`;
+        document.getElementById("statPeakMonth").textContent = "Jul (Regional)";
+        document.getElementById("stat10YrStd").textContent = "± 195.0 mm";
+    }
+}
+
+const regionInputEl = document.getElementById("regionInput");
+regionInputEl.addEventListener("input", () => {
+    updateLocStats();
+    renderRegionRecommendations(regionInputEl.value);
+});
+regionInputEl.addEventListener("change", updateLocStats);
+document.getElementById("customRainfallInput").addEventListener("input", updateLocStats);
+renderRegionRecommendations(regionInputEl.value);
 updateLocStats();
 
 document.getElementById("roofMaterialSelect").addEventListener("change", e => {
@@ -244,7 +312,8 @@ document.getElementById("roofMaterialSelect").addEventListener("change", e => {
 document.getElementById("roofMaterialSelect").dispatchEvent(new Event("change"));
 
 function applyDataEntryPreset(preset) {
-    document.getElementById("locationSelect").value = preset.location;
+    document.getElementById("regionInput").value = preset.location;
+    renderRegionRecommendations(preset.location);
     updateLocStats();
     document.getElementById("roofAreaInput").value = preset.roof_area;
     document.getElementById("roofAreaRange").value = preset.roof_area;

@@ -10,7 +10,7 @@ Actively utilizes:
 """
 
 import os
-from typing import Dict, List, Tuple, Any
+from typing import Dict, List, Tuple, Any, Optional
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
@@ -126,6 +126,8 @@ def calculate_regional_rainfall_statistics(region_df: pd.DataFrame) -> Dict[str,
             "winter_pct": round(winter_pct, 1),
         },
         "yoy_trend_pct": round(yoy_trend_pct, 2),
+        "previous_year": int(annual_totals_series.index.max()) if len(annual_totals_series) > 0 else 2025,
+        "previous_year_rainfall_mm": round(float(annual_totals_series.iloc[-1]), 1) if len(annual_totals_series) > 0 else 0.0,
         "monthly_averages": [
             {"month": MONTH_NAMES_SHORT[i], "mean_mm": round(float(monthly_means_np[i]), 1)}
             for i in range(12)
@@ -210,20 +212,63 @@ FEATURE_COLS = [
 ]
 
 
-def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict[str, Any]:
+def _resolve_region_dataframe(
+    raw_df: pd.DataFrame,
+    region: str,
+    custom_annual_rainfall_mm: Optional[float] = None
+) -> Tuple[pd.DataFrame, str, str]:
+    """
+    Resolve an entered city/town against the dataset (exact or partial case-insensitive match).
+    If not found, synthesize a realistic seasonal multi-year historical profile scaled to
+    `custom_annual_rainfall_mm` (or ~880 mm regional baseline) labeled with the user's town name.
+    """
+    query = (region or "").strip()
+    if not query:
+        raise ValueError("Please enter a valid city or town name.")
+
+    unique_regions = raw_df["region"].dropna().unique().tolist()
+    q_lower = query.lower()
+
+    # 1. Exact case-insensitive match
+    for r in unique_regions:
+        if r.lower() == q_lower:
+            return raw_df[raw_df["region"] == r].copy(), r, "Historical Dataset"
+
+    # 2. Partial case-insensitive match (e.g., "Chikkodi" -> "Chikkodi (Karnataka)")
+    for r in unique_regions:
+        if q_lower in r.lower() or r.lower().split("(")[0].strip() == q_lower:
+            return raw_df[raw_df["region"] == r].copy(), r, "Historical Dataset"
+
+    # 3. Custom town/village: scale regional baseline (~880 mm) to user's optional annual rainfall
+    baseline_region = "Chikkodi (Karnataka)" if "Chikkodi (Karnataka)" in unique_regions else unique_regions[0]
+    base_df = raw_df[raw_df["region"] == baseline_region].copy()
+    base_annual_mean = float(base_df.groupby("year")["rainfall_mm"].sum().mean()) or 880.0
+    target_annual = float(custom_annual_rainfall_mm) if (custom_annual_rainfall_mm and custom_annual_rainfall_mm > 0) else 880.0
+    scale = target_annual / base_annual_mean
+
+    base_df["region"] = query
+    base_df["rainfall_mm"] = (base_df["rainfall_mm"].astype(float) * scale).round(1)
+    return base_df, query, "Custom Town Regional Baseline"
+
+
+def train_and_forecast_rainfall(
+    region: str,
+    forecast_horizon: int = 12,
+    custom_annual_rainfall_mm: Optional[float] = None
+) -> Dict[str, Any]:
     """
     Trains a RandomForestRegressor on historical monthly rainfall for `region`
-    and predicts the next 12 months using recursive autoregressive rollout.
+    (or a scaled regional baseline for a custom town) and predicts the next 12 months.
     """
     global _MODEL_CACHE
-    if region in _MODEL_CACHE:
-        return _MODEL_CACHE[region]
-
     raw_df = load_dataset()
-    region_df = raw_df[raw_df["region"] == region].copy()
+    region_df, display_region, location_source = _resolve_region_dataframe(
+        raw_df, region, custom_annual_rainfall_mm=custom_annual_rainfall_mm
+    )
 
-    if region_df.empty:
-        raise ValueError(f"Unknown region '{region}'. Available: {raw_df['region'].unique().tolist()}")
+    cache_key = f"{display_region}::{round(float(custom_annual_rainfall_mm), 1) if custom_annual_rainfall_mm else 'dataset'}"
+    if cache_key in _MODEL_CACHE:
+        return _MODEL_CACHE[cache_key]
 
     # Sort chronological
     region_df = region_df.sort_values(by=["year", "month"]).reset_index(drop=True)
@@ -350,11 +395,16 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
             "rainfall_mm": round(float(row["rainfall_mm"]), 1)
         })
 
+    peak_forecast = max(forecast_results, key=lambda f: f["predicted_rainfall_mm"]) if forecast_results else {"month_full": "--", "predicted_rainfall_mm": 0.0}
+
     output = {
-        "region": region,
+        "region": display_region,
+        "location_source": location_source,
         "forecast_12_months": forecast_results,
         "historical_recent": historical_chart_data,
         "total_predicted_annual_rainfall_mm": round(sum(f["predicted_rainfall_mm"] for f in forecast_results), 1),
+        "predicted_peak_month": peak_forecast["month_full"],
+        "predicted_peak_mm": peak_forecast["predicted_rainfall_mm"],
         "historical_stats": historical_stats,
         "metrics": {
             "model_name": "Random Forest Regressor (Ensemble)",
@@ -367,7 +417,7 @@ def train_and_forecast_rainfall(region: str, forecast_horizon: int = 12) -> Dict
         "feature_importances": importances
     }
 
-    _MODEL_CACHE[region] = output
+    _MODEL_CACHE[cache_key] = output
     return output
 
 
