@@ -10,6 +10,7 @@ Features:
   - Never logs or stores OTPs, reset tokens, or SMTP credentials
 """
 
+import base64
 import html
 import json
 import logging
@@ -160,8 +161,77 @@ def send_email(
         return res
 
     from config import _is_placeholder
+    mailjet_api_key = (os.environ.get("MAILJET_API_KEY") or _get_cfg("MAILJET_API_KEY", "") or "").strip()
+    mailjet_secret_key = (os.environ.get("MAILJET_SECRET_KEY") or _get_cfg("MAILJET_SECRET_KEY", "") or "").strip()
+    mj_sender_email = (os.environ.get("SENDER_EMAIL") or _get_cfg("SENDER_EMAIL", "") or "").strip()
     resend_api_key = (os.environ.get("RESEND_API_KEY") or _get_cfg("RESEND_API_KEY", "") or "").strip()
 
+    # 1. Primary Provider: Mailjet v3.1 HTTPS API
+    if not suppress and mailjet_api_key and mailjet_secret_key and mj_sender_email:
+        basic_token = base64.b64encode(f"{mailjet_api_key}:{mailjet_secret_key}".encode()).decode()
+        mj_payload = {
+            "Messages": [
+                {
+                    "From": {"Email": mj_sender_email, "Name": "Smart RWH"},
+                    "To": [{"Email": recipient}],
+                    "Subject": subject,
+                    "HTMLPart": html_body or f"<p>{html.escape(text_body)}</p>",
+                    "TextPart": text_body,
+                }
+            ]
+        }
+        mj_req = urllib.request.Request(
+            "https://api.mailjet.com/v3.1/send",
+            data=json.dumps(mj_payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Basic {basic_token}",
+                "Content-Type": "application/json",
+                "User-Agent": "Smart-RWH-System/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(mj_req, timeout=timeout_sec) as resp:
+                resp_body = resp.read().decode("utf-8", errors="replace")
+                resp_json = json.loads(resp_body) if resp_body else {}
+                msg_info = (resp_json.get("Messages") or [{}])[0]
+                mj_id = str(((msg_info.get("To") or [{}])[0]).get("MessageID") or "")
+                _log_email_event(event_type, recipient, "mailjet_accepted", True, None, mj_id, f"HTTP {resp.status} Accepted by Mailjet")
+                return {
+                    "success": True,
+                    "delivery_status": "mailjet_accepted",
+                    "error_code": None,
+                    "message_id": mj_id or None,
+                    "provider_response": f"HTTP {resp.status} Accepted by Mailjet",
+                    "user_message": "Email accepted by Mailjet API for delivery.",
+                }
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            print(f"[EMAIL ERROR] Mailjet HTTP {exc.code}: {err_body}", flush=True)
+            logger.warning("Mailjet API HTTP %s for %s: %s", exc.code, mask_email(recipient), err_body[:200])
+            _log_email_event(event_type, recipient, "send_failed", False, f"MAILJET_HTTP_{exc.code}", None, err_body[:200])
+            return {
+                "success": False,
+                "delivery_status": "send_failed",
+                "error_code": f"MAILJET_HTTP_{exc.code}",
+                "message_id": None,
+                "provider_response": err_body[:200],
+                "user_message": "Email service unavailable, please try again later.",
+            }
+        except Exception as exc:
+            print(f"[EMAIL ERROR] Mailjet Exception: {exc}", flush=True)
+            logger.warning("Mailjet API transport error for %s: %s", mask_email(recipient), str(exc))
+            _log_email_event(event_type, recipient, "send_failed", False, "MAILJET_TRANSPORT_ERROR", None, str(exc)[:200])
+            return {
+                "success": False,
+                "delivery_status": "send_failed",
+                "error_code": "MAILJET_TRANSPORT_ERROR",
+                "message_id": None,
+                "provider_response": str(exc)[:200],
+                "user_message": "Email service unavailable, please try again later.",
+            }
+
+    # 2. Fallback Provider: Resend HTTPS API
     if not suppress and resend_api_key:
         resend_from = (os.environ.get("RESEND_FROM_EMAIL") or "Smart RWH <onboarding@resend.dev>").strip()
         payload = {
@@ -196,18 +266,20 @@ def send_email(
                     "user_message": "Email accepted by Resend API for delivery.",
                 }
         except urllib.error.HTTPError as exc:
-            err_body = exc.read().decode("utf-8", errors="replace")[:200]
-            logger.warning("Resend API HTTP %s for %s: %s", exc.code, mask_email(recipient), err_body)
-            _log_email_event(event_type, recipient, "send_failed", False, f"RESEND_HTTP_{exc.code}", None, err_body)
+            err_body = exc.read().decode("utf-8", errors="replace")
+            print(f"[EMAIL ERROR] Resend HTTP {exc.code}: {err_body}", flush=True)
+            logger.warning("Resend API HTTP %s for %s: %s", exc.code, mask_email(recipient), err_body[:200])
+            _log_email_event(event_type, recipient, "send_failed", False, f"RESEND_HTTP_{exc.code}", None, err_body[:200])
             return {
                 "success": False,
                 "delivery_status": "send_failed",
                 "error_code": f"RESEND_HTTP_{exc.code}",
                 "message_id": None,
-                "provider_response": err_body,
+                "provider_response": err_body[:200],
                 "user_message": "Email service unavailable, please try again later.",
             }
         except Exception as exc:
+            print(f"[EMAIL ERROR] Resend Exception: {exc}", flush=True)
             logger.warning("Resend API transport error for %s: %s", mask_email(recipient), str(exc))
             _log_email_event(event_type, recipient, "send_failed", False, "RESEND_TRANSPORT_ERROR", None, str(exc)[:200])
             return {
@@ -356,12 +428,12 @@ def send_verification_email(recipient_email: str, otp: str, purpose: str = "regi
     """Send 6-digit registration or password-reset OTP email."""
     safe_otp = html.escape(otp)
     if purpose == "password_reset":
-        subject = "Password Reset OTP - Your Smart RWH Verification Code"
+        subject = "Password Reset OTP - Your Smart RWH 6-Digit Verification OTP"
         heading = "Password Reset Verification"
         subtitle = "Use the 6-digit code below to verify your identity and reset your password."
         event_type = "password_reset_otp"
     else:
-        subject = "Your Smart RWH Verification Code"
+        subject = "Your Smart RWH 6-Digit Verification OTP"
         heading = "Verify Your Email Address"
         subtitle = "Use the verification code below to complete your account registration."
         event_type = "registration_otp"
@@ -369,16 +441,14 @@ def send_verification_email(recipient_email: str, otp: str, purpose: str = "regi
     text_body = (
         f"Smart Rainwater Harvesting and Water Demand Management System\n"
         f"{heading}\n\n"
-        f"Your 6-digit OTP is: {otp}\n"
-        f"This code expires in {Config.OTP_EXPIRY_MINUTES} minutes.\n"
+        f"Your Verification Code: {otp}\n"
+        f"This OTP is valid for {Config.OTP_EXPIRY_MINUTES} minutes.\n"
         f"For your security, do not share this code with anyone."
     )
     body_html = f"""
+        <h2>Your Verification Code: <strong>{safe_otp}</strong></h2>
         <p style="font-size: 14px; color: #334155;">{html.escape(subtitle)}</p>
-        <p style="font-size: 15px; color: #0f172a; margin: 12px 0;">Your 6-digit OTP is: <strong>{safe_otp}</strong></p>
-        <div style="margin: 18px 0; text-align: center; background: #ecfdf5; border: 1px dashed #10b981; border-radius: 8px; padding: 16px;">
-            <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #065f46; font-family: monospace;">{safe_otp}</span>
-        </div>
+        <p style="font-size: 13px; color: #475569;">This OTP is valid for <strong>{Config.OTP_EXPIRY_MINUTES} minutes</strong> and can only be used once.</p>
         <p style="font-size: 13px; color: #475569;">This verification code expires in <strong>{Config.OTP_EXPIRY_MINUTES} minutes</strong> and can only be used once.</p>
         <p style="font-size: 12px; color: #dc2626; margin-top: 16px;">
             <strong>Security Notice:</strong> Do not share this OTP with anyone.

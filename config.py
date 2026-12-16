@@ -90,6 +90,12 @@ class Config:
     MAIL_SUPPRESS_SEND = _env_bool("MAIL_SUPPRESS_SEND", False)
     MAIL_TIMEOUT = _env_int("MAIL_TIMEOUT", 20)
 
+    # HTTPS Email APIs (Mailjet primary, Resend fallback)
+    MAILJET_API_KEY = os.environ.get("MAILJET_API_KEY", "").strip()
+    MAILJET_SECRET_KEY = os.environ.get("MAILJET_SECRET_KEY", "").strip()
+    SENDER_EMAIL = (os.environ.get("SENDER_EMAIL") or MAIL_DEFAULT_SENDER or "").strip()
+    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+
     # OTP & Password Reset Security Constants
     OTP_LENGTH = _env_int("OTP_LENGTH", 6)
     OTP_EXPIRY_MINUTES = _env_int("OTP_EXPIRY_MINUTES", 10)
