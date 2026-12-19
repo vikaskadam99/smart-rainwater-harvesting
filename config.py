@@ -49,7 +49,7 @@ class Config:
     DEBUG = _env_bool("FLASK_DEBUG", False)
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-in-production-klecet-2026")
 
-    # Database (use writable /tmp on Render/Linux cloud if DATABASE_PATH is unset, else BASE_DIR/instance/rainwater.db)
+    # Database (use PostgreSQL DATABASE_URL on Render when set; fallback to SQLite locally or /tmp/rainwater.db)
     _default_db_path = (
         "/tmp/rainwater.db"
         if (os.environ.get("RENDER") or FLASK_ENV == "production")
@@ -62,7 +62,10 @@ class Config:
         else os.path.join(BASE_DIR, DATABASE_PATH)
     )
     os.makedirs(os.path.dirname(_abs_db_path), exist_ok=True)
-    SQLALCHEMY_DATABASE_URI = f"sqlite:///{_abs_db_path}"
+    _raw_database_url = os.environ.get("DATABASE_URL", "").strip()
+    if _raw_database_url.startswith("postgres://"):
+        _raw_database_url = "postgresql://" + _raw_database_url[len("postgres://"):]
+    SQLALCHEMY_DATABASE_URI = _raw_database_url or f"sqlite:///{_abs_db_path}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Session & Cookie Security
