@@ -133,6 +133,16 @@ def verify_otp_record(email: str, otp_input: str, purpose: str) -> Tuple[bool, O
             )
 
             if not active_rows:
+                diag = conn.execute(
+                    """SELECT COUNT(*) AS cnt, MAX(verified_at) AS last_verified, MAX(expires_at) AS last_expires
+                       FROM email_otps WHERE LOWER(email) = ? AND purpose = ?""",
+                    (norm_email, norm_purpose),
+                ).fetchone()
+                print(
+                    f"[OTP] No active OTP for email={mask_email(norm_email)}, purpose={norm_purpose}: "
+                    f"total_rows={diag['cnt']}, last_verified={diag['last_verified']}, last_expires={diag['last_expires']}",
+                    flush=True,
+                )
                 return False, None, "No active OTP found. Please request a new verification code."
 
             record = active_rows[0]

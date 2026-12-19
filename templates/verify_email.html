@@ -65,15 +65,16 @@
 
         <form method="POST" action="/verify-email" id="otpForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="email" value="{{ email }}">
             <input type="hidden" name="otp" id="otpHidden" value="">
             <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:0.35rem;">6-Digit OTP Code (supports paste)</label>
             <div class="otp-boxes" id="otpBoxes">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 1" autocomplete="one-time-code">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 2">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 3">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 4">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 5">
-                <input type="text" class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 1" autocomplete="one-time-code">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 2">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 3">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 4">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 5">
+                <input type="text" class="otp-box" maxlength="6" inputmode="numeric" aria-label="Digit 6">
             </div>
             <div class="timer">OTP expires in <strong id="expiryTimer">10:00</strong></div>
             <button type="submit" class="btn btn-primary"><i class="fas fa-check-circle"></i> Verify Email &amp; Unlock Step 2</button>
@@ -105,11 +106,13 @@
                     digits.slice(0, 6).split('').forEach((d, i) => { if (boxes[i]) boxes[i].value = d; });
                     boxes[Math.min(5, digits.length - 1)].focus();
                 } else {
-                    e.target.value = digits;
+                    e.target.value = digits.slice(0, 1);
                     if (digits && idx < 5) boxes[idx + 1].focus();
                 }
                 syncHidden();
             });
+            box.addEventListener('change', syncHidden);
+            box.addEventListener('keyup', syncHidden);
             box.addEventListener('keydown', (e) => {
                 if (e.key === 'Backspace' && !box.value && idx > 0) {
                     boxes[idx - 1].focus();

@@ -106,10 +106,10 @@ def register():
         if not errors:
             with get_db_connection() as conn:
                 existing_email = conn.execute(
-                    "SELECT id, username, is_verified FROM users WHERE email = ?", (email,)
+                    "SELECT id, username, is_verified FROM users WHERE LOWER(email) = ?", (email,)
                 ).fetchone()
                 existing_user = conn.execute(
-                    "SELECT id, is_verified FROM users WHERE username = ?", (username,)
+                    "SELECT id, is_verified FROM users WHERE LOWER(username) = ?", (username.lower(),)
                 ).fetchone()
 
                 if existing_email:
@@ -160,8 +160,14 @@ def register():
             flush=True,
         )
 
+        session["pending_verify_email"] = email
         otp_plain, otp_err, _ = create_otp_record(
             user_id, email, purpose="registration", is_resend=is_pending_retry
+        )
+        print(
+            f"[AUTH] /register OTP create: user_id={user_id}, email={mask_email(email)}, "
+            f"otp_created={bool(otp_plain)}, err={otp_err!r}",
+            flush=True,
         )
         if otp_err:
             flash(otp_err, "warning")
@@ -172,7 +178,6 @@ def register():
             else:
                 flash("Email service unavailable, please try again later.", "danger")
 
-        session["pending_verify_email"] = email
         return redirect(url_for("auth.verify_email"))
 
     return render_template("register.html", form_data={})
@@ -180,13 +185,25 @@ def register():
 
 @auth_bp.route("/verify-email", methods=["GET", "POST"])
 def verify_email():
-    email = session.get("pending_verify_email") or request.args.get("email", "").strip().lower()
+    sess_email = (session.get("pending_verify_email") or "").strip().lower()
+    form_email = (request.form.get("email") or "").strip().lower() if request.method == "POST" else ""
+    arg_email = (request.args.get("email") or "").strip().lower()
+    email = sess_email or form_email or arg_email
     if not email:
+        print(f"[AUTH] /verify-email missing email (method={request.method}, has_cookie={bool(request.cookies)})", flush=True)
         flash("Please register or enter your email to verify.", "warning")
         return redirect(url_for("auth.register"))
 
+    session["pending_verify_email"] = email
+
     if request.method == "POST":
         validate_csrf_token()
+        print(
+            f"[AUTH] /verify-email POST: sess_email={mask_email(sess_email) if sess_email else 'none'}, "
+            f"form_email={mask_email(form_email) if form_email else 'none'}, "
+            f"resolved={mask_email(email)}, db={_active_db_label()}",
+            flush=True,
+        )
         otp_code = request.form.get("otp", "").strip()
         ok, user_id, msg = verify_otp_record(email, otp_code, purpose="registration")
         if ok and user_id:
@@ -222,14 +239,20 @@ def resend_otp():
         purpose = "registration"
 
     email = (
-        session.get("pending_verify_email")
-        if purpose == "registration"
-        else session.get("reset_email")
-    ) or request.form.get("email", "").strip().lower()
+        (session.get("pending_verify_email") if purpose == "registration" else session.get("reset_email"))
+        or request.form.get("email", "")
+    ).strip().lower()
 
     if email:
+        if purpose == "registration":
+            session["pending_verify_email"] = email
         with get_db_connection() as conn:
-            user = conn.execute("SELECT id, is_verified FROM users WHERE email = ?", (email,)).fetchone()
+            user = conn.execute("SELECT id, is_verified FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+        print(
+            f"[AUTH] /resend-otp: email={mask_email(email)}, purpose={purpose}, "
+            f"user_found={bool(user)}, db={_active_db_label()}",
+            flush=True,
+        )
         if user and (purpose == "password_reset" or user["is_verified"] == 0):
             otp_plain, err, _ = create_otp_record(user["id"], email, purpose=purpose, is_resend=True)
             if err:
@@ -297,6 +320,7 @@ def login():
             return render_template("login.html", next_url=next_url), 401
 
         if user["is_verified"] != 1:
+            print(f"[AUTH] Login blocked: user_id={user['id']} is unverified (is_verified=0)", flush=True)
             session["pending_verify_email"] = user["email"]
             flash("Your email is not verified yet. Please verify your account using the OTP.", "warning")
             return redirect(url_for("auth.verify_email"))
