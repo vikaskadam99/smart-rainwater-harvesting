@@ -19,7 +19,7 @@ from typing import Dict, List
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from config import Config
-from database.db import get_db_connection
+from database.db import get_db_connection, _active_db_path
 from auth.otp_service import create_otp_record, verify_otp_record, mask_email
 from auth.email_service import send_verification_email, send_password_reset_confirmation_email
 from auth.decorators import validate_csrf_token, get_current_user
@@ -246,14 +246,29 @@ def login():
             flash("Too many failed sign-in attempts. Please wait 15 minutes and try again.", "danger")
             return render_template("login.html", next_url=next_url), 429
 
-        norm_email = identifier.lower()
+        norm_id = identifier.lower()
         with get_db_connection() as conn:
             user = conn.execute(
-                "SELECT * FROM users WHERE email = ? OR username = ?",
-                (norm_email, identifier),
+                "SELECT * FROM users WHERE LOWER(email) = ? OR LOWER(username) = ?",
+                (norm_id, norm_id),
             ).fetchone()
+            total_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] if not user else None
 
-        if not user or not check_password_hash(user["password_hash"], password):
+        if not user:
+            print(
+                f"[AUTH] Login failed: user not found for '{norm_id}' "
+                f"(total_users_in_db={total_users}, db={_active_db_path()})",
+                flush=True,
+            )
+            _record_hit(_LOGIN_FAILURES, rate_key)
+            flash("Invalid credentials. Please check your email/username and password.", "danger")
+            return render_template("login.html", next_url=next_url), 401
+
+        if not check_password_hash(user["password_hash"], password):
+            print(
+                f"[AUTH] Login failed: password hash mismatch for user_id={user['id']} (username={user['username']})",
+                flush=True,
+            )
             _record_hit(_LOGIN_FAILURES, rate_key)
             flash("Invalid credentials. Please check your email/username and password.", "danger")
             return render_template("login.html", next_url=next_url), 401
