@@ -19,7 +19,11 @@ from typing import Dict, List
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from config import Config
-from database.db import get_db_connection, _active_db_path
+from database.db import get_db_connection, _active_db_path, _get_postgres_url
+
+
+def _active_db_label() -> str:
+    return "PostgreSQL (DATABASE_URL)" if _get_postgres_url() else f"SQLite ({_active_db_path()})"
 from auth.otp_service import create_otp_record, verify_otp_record, mask_email
 from auth.email_service import send_verification_email, send_password_reset_confirmation_email
 from auth.decorators import validate_csrf_token, get_current_user
@@ -149,6 +153,12 @@ def register():
                 )
                 user_id = cur.lastrowid
                 conn.execute("INSERT INTO user_profile (user_id) VALUES (?)", (user_id,))
+            conn.commit()
+        print(
+            f"[AUTH] Registered user_id={user_id}, email={mask_email(email)}, "
+            f"pending_retry={is_pending_retry}, db={_active_db_label()}",
+            flush=True,
+        )
 
         otp_plain, otp_err, _ = create_otp_record(
             user_id, email, purpose="registration", is_resend=is_pending_retry
@@ -185,10 +195,20 @@ def verify_email():
                     "UPDATE users SET is_verified = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     (user_id,),
                 )
+                conn.commit()
+            print(
+                f"[AUTH] Email verified for user_id={user_id}, email={mask_email(email)}, "
+                f"is_verified=1, db={_active_db_label()}",
+                flush=True,
+            )
             session.pop("pending_verify_email", None)
             flash("Email verified and account activated! You may now sign in.", "success")
             return redirect(url_for("auth.login"))
         else:
+            print(
+                f"[AUTH] Email verification failed for email={mask_email(email)}, db={_active_db_label()}",
+                flush=True,
+            )
             flash(msg, "danger")
 
     return render_template("verify_email.html", masked_email=mask_email(email), email=email)
@@ -252,23 +272,26 @@ def login():
                 "SELECT * FROM users WHERE LOWER(email) = ? OR LOWER(username) = ?",
                 (norm_id, norm_id),
             ).fetchone()
-            total_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] if not user else None
+            total_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
 
         if not user:
             print(
-                f"[AUTH] Login failed: user not found for '{norm_id}' "
-                f"(total_users_in_db={total_users}, db={_active_db_path()})",
+                f"[AUTH] Login failed: user_found=False for '{norm_id}' "
+                f"(total_users_in_db={total_users}, db={_active_db_label()})",
                 flush=True,
             )
             _record_hit(_LOGIN_FAILURES, rate_key)
             flash("Invalid credentials. Please check your email/username and password.", "danger")
             return render_template("login.html", next_url=next_url), 401
 
-        if not check_password_hash(user["password_hash"], password):
-            print(
-                f"[AUTH] Login failed: password hash mismatch for user_id={user['id']} (username={user['username']})",
-                flush=True,
-            )
+        pw_ok = check_password_hash(user["password_hash"], password)
+        print(
+            f"[AUTH] Login check: user_found=True, user_id={user['id']}, "
+            f"is_verified={user['is_verified']}, is_active={user['is_active']}, "
+            f"check_password_hash={pw_ok}, total_users_in_db={total_users}, db={_active_db_label()}",
+            flush=True,
+        )
+        if not pw_ok:
             _record_hit(_LOGIN_FAILURES, rate_key)
             flash("Invalid credentials. Please check your email/username and password.", "danger")
             return render_template("login.html", next_url=next_url), 401

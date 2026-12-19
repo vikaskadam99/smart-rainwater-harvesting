@@ -774,10 +774,16 @@ def export_analytical_report(sim_id, fmt):
     return send_file(buf, mimetype=mime, as_attachment=True, download_name=filename)
 
 
+if __name__ != "__main__" and not os.environ.get("SKIP_STARTUP_INIT_DB"):
+    os.makedirs(os.path.dirname(Config._abs_db_path), exist_ok=True)
+    init_db()
+    app.config["_DB_READY"] = True
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.dirname(Config._abs_db_path), exist_ok=True)
     init_db()
-    port = int(os.environ.get("PORT", 5001))
+    port = int(os.environ.get("PORT", 5000))
     host = os.environ.get("HOST", "0.0.0.0")
     print(f"Starting AquaHarvest AI on http://127.0.0.1:{port} (and network/mobile: http://{host}:{port})")
     app.run(host=host, port=port, debug=False)
